@@ -329,3 +329,6 @@ details.closed .ccard{box-shadow:none;background:var(--fill)}
 .userbtn{position:relative}
 .userbtn.multi::after{content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#34C759;box-shadow:0 0 0 2px var(--panel)}
 .userpop{max-height:calc(100vh - 90px);overflow-y:auto}
+
+@keyframes askcat{0%,100%{box-shadow:0 0 0 0 transparent}40%{box-shadow:0 0 0 4px var(--focus)}}
+#chips.ask{border-radius:var(--radius-md);animation:askcat 1.2s var(--ease-out) 2}

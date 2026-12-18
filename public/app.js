@@ -14,10 +14,30 @@ const CATS = {
   g: [['Comida', '#FF375F'], ['Mercado', '#30B0C7'], ['Transporte', '#0071E3'], ['Casa', '#AF52DE'], ['Servicios', '#FF9F0A'], ['Salud', '#34C759'], ['Salidas', '#FF453A'], ['Ropa', '#BF5AF2'], ['Suscripciones', '#5E5CE6'], ['Deudas', '#8E8E93'], ['Ahorro', '#248A3D'], ['Otros', '#A2845E']],
   i: [['Salario', '#248A3D'], ['Extra', '#30B0C7'], ['Ventas', '#0071E3'], ['Otros', '#A2845E']],
 };
+// Palabras para adivinar la categoría al dictar. Sin tildes; las de 4 letras o más también valen
+// como comienzo de palabra («almor» reconoce almuerzo, almorcé, almorzamos).
 const KW = {
-  g: { Comida: 'almuerzo desayuno cena comida restaurante rappi domicilio café cafe pizza hamburguesa corrientazo empanada arepa onces', Mercado: 'mercado supermercado éxito exito d1 carulla olímpica olimpica jumbo fruver tienda ara', Transporte: 'uber didi taxi bus buseta transmilenio metro gasolina peaje parqueadero pasaje moto cabify indriver', Casa: 'arriendo hipoteca administración administracion casa apartamento', Servicios: 'luz agua gas internet celular recibo claro movistar tigo wom energía energia', Salud: 'droguería drogueria farmacia médico medico medicina eps odontólogo odontologo cita', Salidas: 'cine fiesta bar cerveza rumba concierto salida viaje paseo', Ropa: 'ropa zapatos tenis camisa pantalón pantalon peluquería peluqueria barbería barberia', Suscripciones: 'netflix spotify disney youtube prime suscripción suscripcion icloud chatgpt max', Deudas: 'tarjeta cuota préstamo prestamo deuda crédito credito', Ahorro: 'ahorro ahorré ahorre cdt inversión inversion' },
-  i: { Salario: 'salario sueldo nómina nomina quincena prima', Extra: 'freelance extra honorarios bono trabajo', Ventas: 'vendí vendi venta ventas' },
+  g: {
+    Comida: 'comida comid comer comi almor desayun cena cene restaura rappi domicil cafe tinto pizza hamburgues perro corrientazo empanad arepa onces pan panaderia pandebono bunuelo galguer mecato snack helado postre pollo pollito frisby kfc mcdonald burger subway crepes sushi asado bandeja menu lonchera merienda jugo gaseosa almuerzo',
+    Mercado: 'mercado mercad supermercad exito d1 carulla olimpica jumbo fruver tienda ara isimo makro surtimax euro mercaderia viveres verdura fruta carne huevo leche arroz',
+    Transporte: 'transporte uber didi taxi bus buseta transmilenio sitp metro metrocable gasolin tanque peaje parqueader parqueo pasaje moto cabify indriver picap beat bicicleta patineta tren vuelo avion tiquete aerolinea soat tecnomecanica lavada lavadero llanta taller mecanico',
+    Casa: 'casa arriendo arrend hipoteca administracion apartamento aseo muebl electrodomest ferreteria reparacion plomero cerrajero decoracion sabanas cocina',
+    Servicios: 'servicio luz agua gas internet celular recibo factura claro movistar tigo wom etb energia enel epm vanti acueducto plan datos recarga minutos telefono',
+    Salud: 'salud drogueria farmacia medic medicina eps odontolog dentista cita examen laboratorio clinica hospital pastilla remedio gafas optica terapia psicolog vacuna gimnasio gym',
+    Salidas: 'salida salir cine fiesta bar cerveza pola guaro aguardiente trago rumba discoteca concierto viaje paseo hotel boleta entrada teatro parque juego bolos karaoke',
+    Ropa: 'ropa zapato tenis camisa camiseta pantalon jean vestido chaqueta buzo medias falda peluqueria barberia corte manicure unas maquillaje perfume accesorio',
+    Suscripciones: 'suscripcion netflix spotify disney youtube prime amazon icloud chatgpt claude hbo max paramount crunchyroll xbox playstation apple deezer canva office',
+    Deudas: 'deuda tarjeta cuota prestamo credito abono banco interes',
+    Ahorro: 'ahorro ahorre ahorrar cdt inversion invert bolsillo alcancia fondo',
+  },
+  i: {
+    Salario: 'salario sueldo nomina quincena prima pago mensual',
+    Extra: 'extra freelance honorario bono trabajo propina comision regalo premio reembolso devolucion',
+    Ventas: 'vendi venta vender vendimos',
+  },
 };
+const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const words = (s) => plain(s).split(/[^a-z0-9ñ]+/).filter(Boolean);
 const color = (t, c) => (CATS[t]?.find((x) => x[0] === c) || [0, '#8E8E93'])[1];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const fmt = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
@@ -917,8 +937,22 @@ function parseAmount(s) {
   }
   return Math.round(total + cur);
 }
-const guessType = (s) => (/(me pagaron|recib[ií]|ingres|gan[eé]|me lleg[oó]|me consignaron|vend[ií]|salario|sueldo|n[oó]mina|quincena|prima)/i.test(s) ? 'i' : 'g');
-function guessCat(t, s) { s = ' ' + s.toLowerCase() + ' '; for (const [c, ws] of Object.entries(KW[t])) for (const w of ws.split(' ')) if (new RegExp('[^a-záéíóúñ0-9]' + w + '[^a-záéíóúñ0-9]').test(s)) return c; return 'Otros'; }
+const guessType = (s) => (/(me pagaron|me pago|recibi|ingres|gane|me llego|me consignaron|me transfirieron|me devolvieron|vendi|salario|sueldo|nomina|quincena|prima|propina|freelance)/.test(plain(s)) ? 'i' : 'g');
+function guessCat(t, s) {
+  const ws = words(s);
+  const hit = (k) => ws.some((w) => w === k || (k.length >= 4 && w.startsWith(k)));
+  for (const [c, list] of Object.entries(KW[t])) if (list.split(' ').some(hit)) return c;
+  // Si no hay palabra conocida, aprende de tus propios movimientos: misma palabra en la nota, misma categoría.
+  const skip = new Set(['gaste', 'pague', 'compre', 'mil', 'lucas', 'pesos', 'para', 'por', 'con', 'una', 'uno', 'unos', 'unas', 'del', 'los', 'las', 'que', 'en', 'de', 'el', 'la', 'me', 'mi']);
+  const score = {};
+  for (const m of S.items) {
+    if (m.tipo !== t || !m.nota || m.categoria === 'Otros') continue;
+    const mw = new Set(words(m.nota));
+    for (const w of ws) if (w.length >= 3 && !skip.has(w) && !/^\d+$/.test(w) && mw.has(w)) score[m.categoria] = (score[m.categoria] || 0) + 1;
+  }
+  const best = Object.entries(score).sort((x, y) => y[1] - x[1])[0];
+  return best ? best[0] : null;
+}
 function summaryText() {
   const now = new Date(), { inn, out } = monthTotals(mkey(now.getFullYear(), now.getMonth())), b = S.aj.presupuesto;
   let t = 'En ' + MESES[now.getMonth()].toLowerCase() + ' llevas ' + money(out) + ' en gastos y ' + money(inn) + ' en ingresos. Tienes ' + money(inn - out) + ' disponibles.';
@@ -939,6 +973,14 @@ async function handleSpeech(text) {
   const monto = parseAmount(text);
   if (!monto) { $('hint').textContent = 'No entendí el monto en «' + text + '». Intenta: «gasté 20 mil en taxi».'; return; }
   const tipo = guessType(text), categoria = guessCat(tipo, text);
+  if (!categoria) {
+    // No supo la categoría: deja todo listo en el formulario para que solo la elijas.
+    setType(tipo); $('amt').value = group(monto); $('note').value = text.slice(0, 120); $('date').value = today(); check();
+    $('hint').textContent = 'Entendí ' + money(monto) + '. ¿En qué categoría? Tócala y luego Guardar.';
+    $('chips').classList.add('ask'); setTimeout(() => $('chips').classList.remove('ask'), 2400);
+    $('chips').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return;
+  }
   try {
     const m = await addMov({ tipo, monto, categoria, nota: text.slice(0, 120), fecha: today() });
     $('hint').textContent = 'Anotado por voz: «' + text + '».';
