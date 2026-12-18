@@ -71,7 +71,7 @@ func (a *App) Handler() http.Handler {
 		writeJSON(w, 200, map[string]any{"ok": true, "version": version, "commit": commit, "fecha": buildDate})
 	})
 	a.routes(mux)
-	mux.Handle("/", a.webHandler())
+	mux.Handle("/", a.homeHandler())
 	return a.securityHeaders(a.cors(mux))
 }
 

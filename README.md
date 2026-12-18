@@ -2,12 +2,11 @@
 
 App personal de finanzas: anotas ingresos y gastos en segundos (escribiendo o por voz), ves estadísticas del mes y recibes avisos.
 
-Es un **monolito en Go**: **un solo servidor en Pterodactyl** sirve la página y la API desde el mismo ejecutable. Se usa desde el navegador y se puede **instalar como app** en celular, tablet y computador. La página es responsive: se adapta del celular más pequeño (360 px) al computador.
+Son dos partes: la **página** (HTML, CSS y JS en `public/`) se publica en **GitHub Pages**, y el **monolito en Go** (la API y los datos) corre en **Pterodactyl**. El servidor del panel ya no sirve la página: su raíz redirige a GitHub Pages. Se usa desde el navegador y se puede **instalar como app** en celular, tablet y computador. La página es responsive: se adapta del celular más pequeño (360 px) al computador.
 
 - Solo el administrador crea cuentas (no hay registro público).
 - Cada persona ve únicamente sus propios movimientos.
 - **Página pública en GitHub Pages** (`https://lucianomejia.github.io/mis-cuentas/`) y **monolito en el panel**: el servidor abre solo un túnel https gratis de Cloudflare (sin cuenta ni dominio) y la página lo usa. Tus datos siguen en el panel y piden usuario y contraseña.
-- También se puede entrar directo al panel (`http://IP:puerto`), aunque sin https no hay micrófono, notificaciones ni instalación.
 
 > **¿Primera vez?** Sigue la [guía paso a paso](docs/GUIA.md): Pterodactyl, dominio gratis con https, despliegue automático y app en el celular.
 

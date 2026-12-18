@@ -100,18 +100,26 @@ func TestHeadersAndHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, res.StatusCode, 200, "inicio")
-	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'self'") || res.Header.Get("X-Frame-Options") != "DENY" {
+	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'none'") || res.Header.Get("X-Frame-Options") != "DENY" {
 		t.Fatal("faltan cabeceras de seguridad")
 	}
 	b, _ := io.ReadAll(res.Body)
-	if !strings.Contains(string(b), "Mis cuentas") {
-		t.Fatal("no sirvió index.html")
+	if strings.Contains(string(b), "<html") {
+		t.Fatal("el servidor ya no debe servir la página")
 	}
-	res2, _ := http.Get(srv.URL + "/estadisticas/lo-que-sea")
-	expect(t, res2.StatusCode, 200, "ruta de la app")
-	res3, _ := http.Get(srv.URL + "/sw.js")
-	if res3.Header.Get("Cache-Control") != "no-cache" {
-		t.Fatal("sw.js debe ir sin caché")
+	for _, p := range []string{"/index.html", "/app.js", "/sw.js", "/estadisticas"} {
+		r, _ := http.Get(srv.URL + p)
+		expect(t, r.StatusCode, 404, p)
+	}
+	// Con PAGES_URL la raíz manda a GitHub Pages.
+	dir := t.TempDir()
+	app, _ := NewApp(Config{DataDir: dir, AdminUser: "admin", AdminPassword: "ClaveAdmin2026", SessionDays: 30, VapidContact: "mailto:t@t.co", PagesURL: "https://lucianomejia.github.io/mis-cuentas/"})
+	s2 := httptest.NewServer(app.Handler())
+	defer s2.Close()
+	nc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	r, _ := nc.Get(s2.URL + "/")
+	if r.StatusCode != 302 || r.Header.Get("Location") != "https://lucianomejia.github.io/mis-cuentas/" {
+		t.Fatal("la raíz debe ir a GitHub Pages", r.StatusCode, r.Header.Get("Location"))
 	}
 }
 
@@ -514,24 +522,6 @@ func TestCreditos(t *testing.T) {
 	if len(res["creditos"].([]any)) != 1 {
 		t.Fatal("no se borró")
 	}
-}
-
-func TestCacheBusting(t *testing.T) {
-	_, srv := newTestApp(t, t.TempDir())
-	res, _ := http.Get(srv.URL + "/")
-	b, _ := io.ReadAll(res.Body)
-	if !strings.Contains(string(b), `src="/app.js?v=`) || !strings.Contains(string(b), `href="/styles.css?v=`) {
-		t.Fatal("index.html debe pedir app.js y styles.css con versión")
-	}
-	res, _ = http.Get(srv.URL + "/app.js?v=x")
-	et := res.Header.Get("ETag")
-	if res.Header.Get("Cache-Control") != "no-cache" || et == "" {
-		t.Fatalf("app.js debe ir con no-cache y ETag: %q %q", res.Header.Get("Cache-Control"), et)
-	}
-	req, _ := http.NewRequest("GET", srv.URL+"/app.js", nil)
-	req.Header.Set("If-None-Match", et)
-	res, _ = http.DefaultClient.Do(req)
-	expect(t, res.StatusCode, 304, "app.js sin cambios")
 }
 
 func TestSwitchAccounts(t *testing.T) {

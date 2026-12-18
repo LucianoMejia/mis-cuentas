@@ -7,7 +7,8 @@ name: Probar, publicar y desplegar
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "README.md"]
+    # La página va aparte, en GitHub Pages (pages.yml): cambiarla no reinicia el servidor.
+    paths-ignore: ["docs/**", "README.md", "public/**", "scripts/build-pages.sh", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -78,5 +79,6 @@ jobs:
         run: |
           # GitHub Pages usa la API por un túnel https gratis de Cloudflare que abre el propio servidor.
           origin="${{ vars.PAGES_ORIGIN }}"; [ -z "$origin" ] && origin="https://${OWNER,,}.github.io"
-          export DEPLOY_ENV="$(printf 'ALLOWED_ORIGINS=%s\nTUNNEL=%s' "$origin" "${{ vars.TUNNEL || 'quick' }}")"
+          pages="${{ vars.PAGES_URL }}"; [ -z "$pages" ] && pages="$origin/${GITHUB_REPOSITORY#*/}/"
+          export DEPLOY_ENV="$(printf 'ALLOWED_ORIGINS=%s\nPAGES_URL=%s\nTUNNEL=%s' "$origin" "$pages" "${{ vars.TUNNEL || 'quick' }}")"
           deploy/pterodactyl.sh "dist/mis-cuentas-linux-${{ vars.PTERO_ARCH || 'amd64' }}"

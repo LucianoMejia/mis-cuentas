@@ -1,6 +1,6 @@
 # Guía para montar Mis cuentas
 
-Al final de esta guía tendrás **Mis cuentas** funcionando en **un solo servidor de Pterodactyl**, que sirve la página y la API. Además:
+Al final de esta guía tendrás **Mis cuentas** funcionando así: la **página en GitHub Pages** y el **monolito (API y datos) en un servidor de Pterodactyl**. El servidor no sirve la página; su raíz redirige a GitHub Pages. Además:
 
 - una dirección **https gratis** para entrar desde cualquier lugar,
 - **actualizaciones automáticas** cada vez que subas cambios a GitHub,

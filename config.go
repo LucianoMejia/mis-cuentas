@@ -28,6 +28,8 @@ type Config struct {
 	AllowedOrigins []string
 	// "quick": abre un túnel https gratis de Cloudflare (trycloudflare.com). "off": no.
 	Tunnel string
+	// Dirección de la página (GitHub Pages). La raíz del servidor redirige allí.
+	PagesURL string
 }
 
 var envLine = regexp.MustCompile(`^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$`)
@@ -94,6 +96,7 @@ func LoadConfig() Config {
 		SessionDays:    days,
 		AllowedOrigins: splitOrigins(os.Getenv("ALLOWED_ORIGINS")),
 		Tunnel:         strings.ToLower(envOr("TUNNEL", "off")),
+		PagesURL:       envOr("PAGES_URL", ""),
 	}
 }
 
