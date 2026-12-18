@@ -224,7 +224,7 @@ function drawChips() {
   const box = $('chips'); box.textContent = '';
   for (const [n, c] of CATS[S.type]) {
     const b = el('button', n === S.cat ? 'on' : ''); b.type = 'button'; b.dataset.c = n; b.setAttribute('aria-pressed', n === S.cat);
-    const i = el('i'); i.style.background = c; b.append(i, n); box.append(b);
+    const i = el('i', 'cico'); i.style.setProperty('--bc', c); i.innerHTML = ICONS.svg(ICONS.iconFor('', n)); b.append(i, n); box.append(b);
   }
 }
 function setType(t) { S.type = t; S.cat = null; for (const [id, v] of [['tG', 'g'], ['tI', 'i']]) { $(id).classList.toggle('on', t === v); $(id).setAttribute('aria-pressed', t === v); } drawChips(); check(); }
@@ -344,7 +344,7 @@ function renderList() {
   let last = '';
   for (const x of rows.slice(0, listLimit)) {
     if (byDate && x.fecha !== last) { last = x.fecha; list.append(el('li', 'cap day', new Date(x.fecha + 'T12:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', ...(S.f.per === 'mes' ? {} : { year: 'numeric' }) }))); }
-    const li = el('li', 'it'), dot = el('div', 'dot', (x.categoria || '?').slice(0, 1)); dot.style.background = color(x.tipo, x.categoria);
+    const li = el('li', 'it'), dot = ICONS.badge(ICONS.iconFor('', x.categoria), color(x.tipo, x.categoria)); dot.classList.add('dot');
     const t = el('div', 't'); t.append(el('b', null, x.categoria));
     const sub = [byDate ? '' : new Date(x.fecha + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }), x.nota].filter(Boolean).join(' · ');
     if (sub) t.append(el('span', null, sub));
@@ -431,7 +431,7 @@ function renderStats() {
   const cs = $('catStats'); cs.textContent = ''; const rows = Object.entries(by).sort((a, c) => c[1] - a[1]);
   if (!rows.length) cs.append(el('p', 'empty', 'Aún no hay gastos este mes.'));
   for (const [c, v] of rows) {
-    const r = el('div', 'crow'), l = el('span', null, c); l.append(el('small', null, Math.round(v / out * 100) + '%'));
+    const r = el('div', 'crow'), l = el('span', 'cl'); l.append(ICONS.badge(ICONS.iconFor('', c), color('g', c), 'sm'), c, el('small', null, Math.round(v / out * 100) + '%'));
     const right = el('span', 'num amt-v', money(v));
     if (pb[c]) { const d = v / pb[c] - 1; right.append(el('span', 'd ' + (d > 0 ? 'up' : 'down'), (d > 0 ? '+' : '') + Math.round(d * 100) + '%')); }
     const tr = el('div', 'track'), f = el('div'); f.style.width = (v / rows[0][1] * 100) + '%'; f.style.background = color('g', c); tr.append(f);
