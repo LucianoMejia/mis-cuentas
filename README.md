@@ -8,6 +8,8 @@ Es un **monolito en Go** que se compila en **un solo ejecutable** con la app web
 - Cada persona ve únicamente sus propios movimientos.
 - Sin base de datos aparte: los datos se guardan en archivos dentro de `data/`, con escritura atómica.
 
+> **¿Primera vez?** Sigue la [guía paso a paso para montarlo todo](docs/GUIA.md): Pterodactyl, dominio https, despliegue automático y app en el celular.
+
 ## Qué incluye
 
 | Área | Detalle |
