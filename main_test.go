@@ -1,0 +1,359 @@
+package main
+
+import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ecdh"
+	"crypto/hkdf"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	pbkdfIter = 2000 // más rápido en pruebas
+	os.Exit(m.Run())
+}
+
+func newTestApp(t *testing.T, dir string) (*App, *httptest.Server) {
+	t.Helper()
+	cfg := Config{DataDir: dir, AdminUser: "admin", AdminPassword: "ClaveAdmin2026", Timezone: "America/Bogota", SessionDays: 30, VapidContact: "mailto:t@t.co", AppName: "Mis cuentas"}
+	app, err := NewApp(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.ensureAdmin()
+	srv := httptest.NewServer(app.Handler())
+	t.Cleanup(srv.Close)
+	return app, srv
+}
+
+type client struct {
+	t    *testing.T
+	base string
+	hc   *http.Client
+}
+
+func newClient(t *testing.T, base string) *client {
+	jar, _ := cookiejar.New(nil)
+	return &client{t: t, base: base, hc: &http.Client{Jar: jar}}
+}
+
+func (c *client) do(method, path string, body any, headers ...string) (int, map[string]any, []any, http.Header) {
+	c.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.base+path, rd)
+	req.Header.Set("X-MC", "1")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		if headers[i+1] == "" {
+			req.Header.Del(headers[i])
+		} else {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+	}
+	res, err := c.hc.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	var obj map[string]any
+	var arr []any
+	if json.Unmarshal(raw, &obj) != nil {
+		json.Unmarshal(raw, &arr)
+	}
+	if obj == nil && arr == nil {
+		obj = map[string]any{"_raw": string(raw)}
+	}
+	return res.StatusCode, obj, arr, res.Header
+}
+
+func expect(t *testing.T, got, want int, what string) {
+	t.Helper()
+	if got != want {
+		t.Fatalf("%s: estado %d, se esperaba %d", what, got, want)
+	}
+}
+
+func TestHeadersAndHome(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	res, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, res.StatusCode, 200, "inicio")
+	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'self'") || res.Header.Get("X-Frame-Options") != "DENY" {
+		t.Fatal("faltan cabeceras de seguridad")
+	}
+	b, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(b), "Mis cuentas") {
+		t.Fatal("no sirvió index.html")
+	}
+	res2, _ := http.Get(srv.URL + "/estadisticas/lo-que-sea")
+	expect(t, res2.StatusCode, 200, "ruta de la app")
+	res3, _ := http.Get(srv.URL + "/sw.js")
+	if res3.Header.Get("Cache-Control") != "no-cache" {
+		t.Fatal("sw.js debe ir sin caché")
+	}
+}
+
+func TestNoSessionNoData(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	c := newClient(t, srv.URL)
+	s, _, _, _ := c.do("GET", "/api/movimientos", nil)
+	expect(t, s, 401, "movimientos sin sesión")
+	s, _, _, _ = c.do("GET", "/api/admin/usuarios", nil)
+	expect(t, s, 401, "admin sin sesión")
+}
+
+func TestCSRF(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	c := newClient(t, srv.URL)
+	s, _, _, _ := c.do("POST", "/api/auth/login", map[string]string{}, "X-MC", "")
+	expect(t, s, 403, "sin cabecera X-MC")
+	s, _, _, _ = c.do("POST", "/api/auth/login", map[string]string{}, "Origin", "https://malo.example")
+	expect(t, s, 403, "otro origen")
+}
+
+func TestFullFlow(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	admin := newClient(t, srv.URL)
+	s, _, _, _ := admin.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "mala"})
+	expect(t, s, 401, "clave mala")
+	s, body, _, h := admin.do("POST", "/api/auth/login", map[string]string{"usuario": "ADMIN", "clave": "ClaveAdmin2026"})
+	expect(t, s, 200, "login admin")
+	if body["usuario"].(map[string]any)["admin"] != true {
+		t.Fatal("debería ser admin")
+	}
+	if ck := h.Get("Set-Cookie"); !strings.Contains(ck, "HttpOnly") || !strings.Contains(ck, "SameSite=Strict") {
+		t.Fatalf("cookie insegura: %s", ck)
+	}
+
+	s, _, _, _ = admin.do("POST", "/api/admin/usuarios", map[string]any{"usuario": "ana", "clave": "123"})
+	expect(t, s, 400, "clave débil")
+	s, _, _, _ = admin.do("POST", "/api/admin/usuarios", map[string]any{"usuario": "ana", "nombre": "Ana", "clave": "Temporal12345"})
+	expect(t, s, 201, "crear ana")
+	s, _, _, _ = admin.do("POST", "/api/admin/usuarios", map[string]any{"usuario": "ANA", "clave": "Temporal12345"})
+	expect(t, s, 409, "duplicado")
+
+	ana := newClient(t, srv.URL)
+	_, body, _, _ = ana.do("POST", "/api/auth/login", map[string]string{"usuario": "ana", "clave": "Temporal12345"})
+	if body["usuario"].(map[string]any)["debeCambiarClave"] != true {
+		t.Fatal("debe pedir cambio de clave")
+	}
+	s, _, _, _ = ana.do("GET", "/api/admin/usuarios", nil)
+	expect(t, s, 403, "ana no es admin")
+	s, _, _, _ = ana.do("POST", "/api/me/clave", map[string]string{"actual": "Temporal12345", "nueva": "NuevaClave2026"})
+	expect(t, s, 200, "cambiar clave")
+	_, body, _, _ = ana.do("GET", "/api/me", nil)
+	if body["usuario"].(map[string]any)["debeCambiarClave"] != false {
+		t.Fatal("ya no debe pedir cambio")
+	}
+
+	s, mov, _, _ := ana.do("POST", "/api/movimientos", map[string]any{"tipo": "g", "monto": 25000, "categoria": "Comida", "nota": "Almuerzo", "fecha": "2026-12-18"})
+	expect(t, s, 201, "crear movimiento")
+	id := mov["id"].(string)
+	s, _, _, _ = ana.do("POST", "/api/movimientos", map[string]any{"tipo": "g", "monto": -5, "categoria": "Comida", "fecha": "2026-12-18"})
+	expect(t, s, 400, "monto negativo")
+	s, _, _, _ = ana.do("POST", "/api/movimientos", map[string]any{"tipo": "x", "monto": 5, "categoria": "Comida", "fecha": "2026-12-18"})
+	expect(t, s, 400, "tipo inválido")
+	s, _, _, _ = ana.do("POST", "/api/movimientos", map[string]any{"tipo": "g", "monto": 5, "categoria": "Comida", "fecha": "2026-02-30"})
+	expect(t, s, 400, "fecha inválida")
+
+	_, _, list, _ := admin.do("GET", "/api/movimientos", nil)
+	if len(list) != 0 {
+		t.Fatal("el admin no debe ver movimientos de otra cuenta")
+	}
+	s, _, _, _ = admin.do("DELETE", "/api/movimientos/"+id, nil)
+	expect(t, s, 404, "admin no puede borrar movimientos ajenos")
+
+	s, _, _, _ = ana.do("PUT", "/api/movimientos/"+id, map[string]any{"monto": 30000})
+	expect(t, s, 200, "editar")
+	s, _, _, _ = ana.do("DELETE", "/api/movimientos/"+id, nil)
+	expect(t, s, 200, "borrar")
+	_, _, list, _ = ana.do("GET", "/api/movimientos", nil)
+	if len(list) != 0 {
+		t.Fatal("debería estar borrado")
+	}
+	s, _, _, _ = ana.do("POST", "/api/movimientos/"+id+"/restaurar", nil)
+	expect(t, s, 200, "restaurar")
+	_, _, list, _ = ana.do("GET", "/api/movimientos", nil)
+	if len(list) != 1 || list[0].(map[string]any)["monto"].(float64) != 30000 {
+		t.Fatalf("restauración incorrecta: %v", list)
+	}
+
+	ana.do("POST", "/api/movimientos", map[string]any{"tipo": "g", "monto": 1000, "categoria": "Otros", "nota": `=HYPERLINK("x")`, "fecha": "2026-12-18"})
+	_, raw, _, _ := ana.do("GET", "/api/exportar.csv", nil)
+	if !strings.Contains(raw["_raw"].(string), "'=HYPERLINK") {
+		t.Fatal("el CSV debe neutralizar fórmulas")
+	}
+
+	s, aj, _, _ := ana.do("PUT", "/api/ajustes", map[string]any{"presupuesto": 2000000, "recordatorio": 21})
+	expect(t, s, 200, "ajustes")
+	if aj["presupuesto"].(float64) != 2000000 {
+		t.Fatal("presupuesto no guardado")
+	}
+	s, _, _, _ = ana.do("PUT", "/api/ajustes", map[string]any{"recordatorio": 30})
+	expect(t, s, 400, "hora inválida")
+}
+
+func TestPin(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	admin := newClient(t, srv.URL)
+	admin.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+	admin.do("POST", "/api/admin/usuarios", map[string]any{"usuario": "beto", "clave": "Temporal12345"})
+	b := newClient(t, srv.URL)
+	b.do("POST", "/api/auth/login", map[string]string{"usuario": "beto", "clave": "Temporal12345"})
+	s, _, _, _ := b.do("PUT", "/api/pin", map[string]string{"pin": "12"})
+	expect(t, s, 400, "pin corto")
+	s, _, _, _ = b.do("PUT", "/api/pin", map[string]string{"pin": "2468"})
+	expect(t, s, 200, "pin")
+	s, _, _, _ = b.do("POST", "/api/pin/verificar", map[string]string{"pin": "2468"})
+	expect(t, s, 200, "pin correcto")
+	for i := 0; i < 4; i++ {
+		s, _, _, _ = b.do("POST", "/api/pin/verificar", map[string]string{"pin": "0000"})
+		expect(t, s, 403, "pin incorrecto")
+	}
+	s, _, _, _ = b.do("POST", "/api/pin/verificar", map[string]string{"pin": "0000"})
+	expect(t, s, 401, "quinto fallo cierra sesión")
+	s, _, _, _ = b.do("GET", "/api/me", nil)
+	expect(t, s, 401, "sesión cerrada")
+
+	b.do("POST", "/api/auth/login", map[string]string{"usuario": "beto", "clave": "Temporal12345"})
+	s, _, _, _ = b.do("DELETE", "/api/pin", map[string]string{"clave": "mala"})
+	expect(t, s, 401, "quitar pin con clave mala")
+	s, _, _, _ = b.do("DELETE", "/api/pin", map[string]string{"clave": "Temporal12345"})
+	expect(t, s, 200, "quitar pin")
+	_, seg, _, _ := b.do("GET", "/api/seguridad", nil)
+	found := false
+	for _, e := range seg["eventos"].([]any) {
+		if e.(map[string]any)["tipo"] == "pin_fallido" {
+			found = true
+		}
+	}
+	if !found || len(seg["sesiones"].([]any)) < 1 {
+		t.Fatal("faltan eventos o sesiones en seguridad")
+	}
+}
+
+func TestAdminControlsAndRateLimit(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	admin := newClient(t, srv.URL)
+	admin.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+	_, created, _, _ := admin.do("POST", "/api/admin/usuarios", map[string]any{"usuario": "caro", "clave": "Temporal12345"})
+	id := int(created["id"].(float64))
+	c := newClient(t, srv.URL)
+	c.do("POST", "/api/auth/login", map[string]string{"usuario": "caro", "clave": "Temporal12345"})
+	s, _, _, _ := admin.do("PATCH", "/api/admin/usuarios/"+itoa(id), map[string]any{"activo": false})
+	expect(t, s, 200, "desactivar")
+	s, _, _, _ = c.do("GET", "/api/me", nil)
+	expect(t, s, 401, "sesión de cuenta desactivada")
+	s, _, _, _ = c.do("POST", "/api/auth/login", map[string]string{"usuario": "caro", "clave": "Temporal12345"})
+	expect(t, s, 401, "login de cuenta desactivada")
+
+	_, me, _, _ := admin.do("GET", "/api/me", nil)
+	myID := int(me["usuario"].(map[string]any)["id"].(float64))
+	s, _, _, _ = admin.do("PATCH", "/api/admin/usuarios/"+itoa(myID), map[string]any{"activo": false})
+	expect(t, s, 400, "no desactivarse a sí mismo")
+	s, _, _, _ = admin.do("DELETE", "/api/admin/usuarios/"+itoa(id), map[string]any{"confirmar": "otro"})
+	expect(t, s, 400, "confirmación incorrecta")
+	s, _, _, _ = admin.do("DELETE", "/api/admin/usuarios/"+itoa(id), map[string]any{"confirmar": "caro"})
+	expect(t, s, 200, "borrar")
+
+	x := newClient(t, srv.URL)
+	for i := 0; i < 5; i++ {
+		x.do("POST", "/api/auth/login", map[string]string{"usuario": "nadie", "clave": "x"})
+	}
+	s, _, _, _ = x.do("POST", "/api/auth/login", map[string]string{"usuario": "nadie", "clave": "x"})
+	expect(t, s, 429, "límite de intentos")
+}
+
+func TestPersistsAcrossRestart(t *testing.T) {
+	dir := t.TempDir()
+	app, srv := newTestApp(t, dir)
+	c := newClient(t, srv.URL)
+	c.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+	c.do("POST", "/api/movimientos", map[string]any{"tipo": "i", "monto": 3200000, "categoria": "Salario", "fecha": "2026-12-01"})
+	pub := app.push.PublicKey()
+	app.store.Flush()
+	srv.Close()
+
+	app2, srv2 := newTestApp(t, dir)
+	c2 := newClient(t, srv2.URL)
+	s, _, _, _ := c2.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+	expect(t, s, 200, "login tras reinicio")
+	_, _, list, _ := c2.do("GET", "/api/movimientos", nil)
+	if len(list) != 1 {
+		t.Fatalf("se perdieron movimientos: %v", list)
+	}
+	if app2.push.PublicKey() != pub {
+		t.Fatal("la clave VAPID debe mantenerse")
+	}
+	if len(app2.store.Events(0, 100)) == 0 {
+		t.Fatal("se perdieron los eventos")
+	}
+}
+
+// Descifra como lo haría el navegador para comprobar el cifrado RFC 8291.
+func TestPushEncryptionRoundTrip(t *testing.T) {
+	ua, _ := ecdh.P256().GenerateKey(rand.Reader)
+	auth := make([]byte, 16)
+	rand.Read(auth)
+	msg := []byte(`{"body":"hola"}`)
+	enc, err := encryptPayload(msg, base64.RawURLEncoding.EncodeToString(ua.PublicKey().Bytes()), base64.RawURLEncoding.EncodeToString(auth))
+	if err != nil {
+		t.Fatal(err)
+	}
+	salt, idlen := enc[:16], int(enc[20])
+	asPubBytes := enc[21 : 21+idlen]
+	ct := enc[21+idlen:]
+	asPub, err := ecdh.P256().NewPublicKey(asPubBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, _ := ua.ECDH(asPub)
+	prkKey, _ := hkdf.Extract(sha256.New, secret, auth)
+	info := append(append([]byte("WebPush: info\x00"), ua.PublicKey().Bytes()...), asPubBytes...)
+	ikm, _ := hkdf.Expand(sha256.New, prkKey, string(info), 32)
+	prk, _ := hkdf.Extract(sha256.New, ikm, salt)
+	cek, _ := hkdf.Expand(sha256.New, prk, "Content-Encoding: aes128gcm\x00", 16)
+	nonce, _ := hkdf.Expand(sha256.New, prk, "Content-Encoding: nonce\x00", 12)
+	blk, _ := aes.NewCipher(cek)
+	gcm, _ := cipher.NewGCM(blk)
+	pt, err := gcm.Open(nil, nonce, ct, nil)
+	if err != nil {
+		t.Fatal("no se pudo descifrar:", err)
+	}
+	if !bytes.Equal(pt[:len(pt)-1], msg) || pt[len(pt)-1] != 0x02 {
+		t.Fatalf("mensaje distinto: %q", pt)
+	}
+}
+
+func TestPasswordHash(t *testing.T) {
+	h := hashSecret("Secreta12345")
+	if !verifySecret("Secreta12345", h) || verifySecret("otra", h) || verifySecret("x", "basura") {
+		t.Fatal("verificación de contraseña incorrecta")
+	}
+	if passwordProblem("corta1") == "" || passwordProblem("sinnumerosaqui") == "" || passwordProblem("Buena12345") != "" {
+		t.Fatal("reglas de contraseña incorrectas")
+	}
+}
+
+func itoa(i int) string    { return jsonNum(i) }
+func jsonNum(i int) string { b, _ := json.Marshal(i); return string(b) }

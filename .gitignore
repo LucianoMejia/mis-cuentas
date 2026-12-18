@@ -1,0 +1,11 @@
+# Datos y configuración local (nunca a GitHub)
+data/
+.env
+
+# Ejecutables
+/mis-cuentas
+/mis-cuentas.new
+/dist/
+*.exe
+
+.DS_Store
