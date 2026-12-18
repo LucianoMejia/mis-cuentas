@@ -308,3 +308,13 @@ details.closed .ccard{box-shadow:none;background:var(--fill)}
 .redes .red .tx span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
 .redes .red .ico svg{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .redes .red .ico svg.fill{fill:currentColor;stroke:none}
+
+.userbtn{width:34px;height:34px;margin-left:4px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--accent);color:#fff;font:600 13px var(--font-display);transition:transform 160ms var(--ease-out),box-shadow 160ms var(--ease-out)}
+.userbtn:active{transform:scale(.94)}
+.userbtn[aria-expanded="true"]{box-shadow:0 0 0 3px var(--focus)}
+.userpop{width:260px;transform-origin:top right}
+.userpop .uhead{padding:8px 10px 6px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.userpop .uhead b{font:600 15px var(--font-display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.userpop .uhead span{font-size:12.5px;color:var(--ink-soft)}
+.pop .item.danger{color:var(--danger)}
+@media (hover:hover) and (pointer:fine){.pop .item:hover{background:var(--fill)}}

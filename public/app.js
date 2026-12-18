@@ -93,6 +93,8 @@ async function boot(fresh) {
   showOnly('app');
   $('adminTab').hidden = !S.me.admin;
   $('whoName').textContent = S.me.nombre || S.me.usuario; $('whoUser').textContent = '@' + S.me.usuario + (S.me.admin ? ' · administrador' : '');
+  $('upName').textContent = S.me.nombre || S.me.usuario; $('upUser').textContent = '@' + S.me.usuario + (S.me.admin ? ' · administrador' : '');
+  $('userIni').textContent = String(S.me.nombre || S.me.usuario).split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
   fillSettings(); renderPinState();
   if (S.me.tienePin && !fresh) showLock('unlock');
   // Ajusta la zona horaria del recordatorio a la de este equipo.
@@ -648,7 +650,44 @@ let bT = null;
 $('budget').addEventListener('input', (e) => { const v = digits(e.target.value); e.target.value = group(v); clearTimeout(bT); bT = setTimeout(() => saveAj({ presupuesto: v }), 700); });
 $('lockMin').onchange = (e) => saveAj({ bloqueo: Number(e.target.value) });
 $('remind').onchange = (e) => saveAj({ recordatorio: Number(e.target.value) });
-$('logoutBtn').onclick = async () => { await api('POST', '/auth/logout').catch(() => {}); showLogin(); };
+async function logout() {
+  closeUser();
+  if (!(await dialog({ title: 'Cerrar sesión', text: 'Tendrás que volver a entrar con tu usuario y contraseña en este dispositivo.', ok: 'Cerrar sesión', danger: true }))) return;
+  await api('POST', '/auth/logout').catch(() => {});
+  try { sessionStorage.clear(); } catch {}
+  showLogin('Cerraste sesión.');
+}
+$('logoutBtn').onclick = logout;
+
+/* menú de cuenta */
+function closeUser() { $('userPop').classList.remove('show'); $('userBtn').setAttribute('aria-expanded', 'false'); }
+function openUser() {
+  closeMonths();
+  const r = $('userBtn').getBoundingClientRect(), pop = $('userPop'), w = pop.offsetWidth || 260;
+  pop.style.top = (r.bottom + 8) + 'px';
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+  $('upLock').hidden = !S.me?.tienePin;
+  pop.classList.add('show'); $('userBtn').setAttribute('aria-expanded', 'true');
+  setTimeout(() => pop.querySelector('.item')?.focus(), 30);
+}
+$('userBtn').onclick = () => ($('userPop').classList.contains('show') ? closeUser() : openUser());
+document.addEventListener('pointerdown', (e) => { if ($('userPop').classList.contains('show') && !e.target.closest('#userPop') && !e.target.closest('#userBtn')) closeUser(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('userPop').classList.contains('show')) { closeUser(); $('userBtn').focus(); } });
+addEventListener('resize', closeUser);
+$('userPop').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-u]'); if (!b) return;
+  const u = b.dataset.u;
+  if (u === 'salir') return logout();
+  closeUser();
+  if (u === 'ajustes') go('ajustes');
+  else if (u === 'clave') $('pwBtn').click();
+  else if (u === 'bloquear') { if (S.me?.tienePin) showLock('unlock'); }
+  else if (u === 'otras') {
+    if (!(await dialog({ title: 'Cerrar las demás sesiones', text: 'Se cerrará tu cuenta en todos los otros celulares y computadores. Este dispositivo sigue abierto.', ok: 'Cerrar las demás', danger: true }))) return;
+    await api('DELETE', '/sesiones').then(() => toast('Se cerraron las demás sesiones')).catch((er) => toast(er.message));
+    if (S.view && document.querySelector('#v-ajustes:not([hidden])')) loadSecurity();
+  }
+});
 $('pwBtn').onclick = () => dialog({
   title: 'Cambiar contraseña', text: 'Usa al menos 10 caracteres con letras y números. Tus otras sesiones se cerrarán.', ok: 'Cambiar',
   fields: [{ id: 'a', label: 'Contraseña actual', type: 'password', autocomplete: 'current-password' }, { id: 'n', label: 'Nueva contraseña', type: 'password', autocomplete: 'new-password' }, { id: 'n2', label: 'Repítela', type: 'password', autocomplete: 'new-password' }],

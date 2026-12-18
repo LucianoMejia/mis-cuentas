@@ -61,7 +61,18 @@
     <button class="ib" id="eyeBtn" aria-label="Ocultar montos" title="Ocultar montos"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
     <button class="ib" id="bellBtn" aria-label="Avisos" title="Avisos"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="badge" id="badge" hidden>0</span></button>
     <button class="ib" id="lockBtn" aria-label="Bloquear" title="Bloquear ahora" hidden><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+    <button class="userbtn" id="userBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Mi cuenta" title="Mi cuenta"><span id="userIni">·</span></button>
   </nav>
+  <div class="pop userpop" id="userPop" role="menu" aria-label="Mi cuenta">
+    <div class="uhead"><b id="upName"></b><span id="upUser"></span></div>
+    <hr>
+    <button class="item" type="button" role="menuitem" data-u="ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Ajustes</button>
+    <button class="item" type="button" role="menuitem" data-u="clave"><svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M18 5l2 2"/></svg>Cambiar contraseña</button>
+    <button class="item" type="button" role="menuitem" data-u="bloquear" id="upLock" hidden><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Bloquear ahora</button>
+    <button class="item" type="button" role="menuitem" data-u="otras"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="14" height="10" rx="2"/><rect x="16" y="9" width="6" height="11" rx="1.5"/><path d="M6 18h6"/></svg>Cerrar las demás sesiones</button>
+    <hr>
+    <button class="item danger" type="button" role="menuitem" data-u="salir"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>Cerrar sesión</button>
+  </div>
   <div class="pop" id="monthPop" role="dialog" aria-label="Elegir mes">
     <div class="ynav">
       <button class="ib" id="yPrev" type="button" aria-label="Año anterior"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -166,7 +177,7 @@
 <section class="view set" id="v-ajustes" hidden>
   <div class="card">
     <h2>Cuenta</h2>
-    <div class="opt"><div><b id="whoName"></b><span class="note" id="whoUser"></span></div><button class="btn" id="logoutBtn" type="button">Salir</button></div>
+    <div class="opt"><div><b id="whoName"></b><span class="note" id="whoUser"></span></div><button class="btn danger" id="logoutBtn" type="button">Cerrar sesión</button></div>
     <div class="opt"><div><b>Contraseña</b><span class="note">Al cambiarla se cierran tus otras sesiones.</span></div><button class="btn" id="pwBtn" type="button">Cambiar</button></div>
   </div>
   <div class="card">
