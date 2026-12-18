@@ -967,22 +967,30 @@ function speak(text) {
   speechSynthesis.speak(u); toast(text);
 }
 $('sayBtn').onclick = () => speak(summaryText());
+// «… nota para el cumpleaños de Ana» → solo lo que va después de «nota» queda como nota.
+function splitNote(text) {
+  const m = text.match(/^(.*?)(?:[,.;:]\s*)?\b(?:con\s+)?(?:la\s+)?(?:nota|notas|anota|apunta|comentario|descripci[oó]n)\b\s*(?:que\s+diga\s+|que\s+dice\s+|dice\s+|:\s*)?(.*)$/i);
+  if (!m || !m[2].trim()) return { main: text, nota: '' };
+  const nota = m[2].trim().replace(/[.\s]+$/, '');
+  return { main: m[1].trim(), nota: nota.charAt(0).toUpperCase() + nota.slice(1) };
+}
 async function handleSpeech(text) {
   text = text.trim(); if (!text) return;
+  const { main, nota } = splitNote(text);
   if (/(cu[aá]nto|c[oó]mo voy|resumen|me queda)/i.test(text) && !parseAmount(text)) { speak(summaryText()); return; }
-  const monto = parseAmount(text);
+  const monto = parseAmount(main);
   if (!monto) { $('hint').textContent = 'No entendí el monto en «' + text + '». Intenta: «gasté 20 mil en taxi».'; return; }
-  const tipo = guessType(text), categoria = guessCat(tipo, text);
+  const tipo = guessType(main), categoria = guessCat(tipo, main);
   if (!categoria) {
     // No supo la categoría: deja todo listo en el formulario para que solo la elijas.
-    setType(tipo); $('amt').value = group(monto); $('note').value = text.slice(0, 120); $('date').value = today(); check();
+    setType(tipo); $('amt').value = group(monto); $('note').value = nota.slice(0, 120); $('date').value = today(); check();
     $('hint').textContent = 'Entendí ' + money(monto) + '. ¿En qué categoría? Tócala y luego Guardar.';
     $('chips').classList.add('ask'); setTimeout(() => $('chips').classList.remove('ask'), 2400);
     $('chips').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     return;
   }
   try {
-    const m = await addMov({ tipo, monto, categoria, nota: text.slice(0, 120), fecha: today() });
+    const m = await addMov({ tipo, monto, categoria, nota: nota.slice(0, 120), fecha: today() });
     $('hint').textContent = 'Anotado por voz: «' + text + '».';
     toast((tipo === 'g' ? 'Gasto' : 'Ingreso') + ' de ' + money(monto) + ' en ' + categoria, async () => { await api('DELETE', '/movimientos/' + m.id).catch(() => {}); S.items = S.items.filter((x) => x.id !== m.id); renderAll(); });
   } catch (e) { $('hint').textContent = e.message; }
