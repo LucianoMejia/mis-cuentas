@@ -47,7 +47,11 @@ func cloudflaredPath() string {
 	if p, err := exec.LookPath("cloudflared"); err == nil {
 		return p
 	}
-	return filepath.Join(".", "cloudflared")
+	// Ruta absoluta: "cloudflared" a secas se buscaría en el PATH.
+	if wd, err := os.Getwd(); err == nil {
+		return filepath.Join(wd, "cloudflared")
+	}
+	return "./cloudflared"
 }
 
 // ensureCloudflared descarga cloudflared desde las Releases oficiales de Cloudflare en GitHub si no está.
