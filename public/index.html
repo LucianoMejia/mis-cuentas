@@ -94,6 +94,12 @@
 <main>
 <!-- Inicio -->
 <section class="view" id="v-inicio">
+  <div class="card pbanner span2" id="pushBanner" hidden>
+    <span class="ibadge" style="--bc:#0071E3"><svg viewBox="0 0 24 24" class="ico"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+    <p id="pbText">Activa las notificaciones para que te avise aunque la app esté cerrada.</p>
+    <button class="btn primary small" id="pbBtn" type="button">Activar</button>
+    <button class="ib" id="pbX" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+  </div>
   <div class="card hero" aria-live="polite">
     <div class="lbl" id="dispLbl">Disponible</div>
     <div class="big num amt-v" id="disp">$ 0</div>
@@ -201,6 +207,11 @@
     <h2>Presupuesto y avisos</h2>
     <div class="opt"><div><b>Gasto máximo al mes</b><span class="note">Activa la barra y los avisos del 80% y 100%.</span></div><input class="input num budget" id="budget" inputmode="numeric" placeholder="2.500.000" aria-label="Presupuesto mensual"></div>
     <div class="opt"><div><b>Notificaciones en este equipo</b><span class="note" id="pushNote">Recordatorios y avisos de presupuesto.</span></div><button class="btn" id="pushBtn" type="button">Activar</button></div>
+    <details class="tips"><summary>¿No te salen como las de otras apps?</summary>
+      <p><b>Android:</b> mantén presionada una notificación de Mis cuentas → <i>Configuración</i> (o Ajustes del celular → Apps → Mis cuentas o Chrome → Notificaciones) y activa <b>Mostrar en pantalla / Emergente</b>, <b>Sonido</b> y <b>Pantalla de bloqueo</b>. Quítale el ahorro de batería a la app.</p>
+      <p><b>iPhone:</b> agrégala a la pantalla de inicio, ábrela desde ahí y activa las notificaciones; luego en Ajustes → Notificaciones → Mis cuentas elige <b>Banners persistentes</b>.</p>
+      <p>Con <b>Probar</b> llega una notificación en unos segundos aunque cierres la app.</p>
+    </details>
     <div class="opt"><div><b>Recordatorio diario</b><span class="note">Si a esta hora no has anotado nada.</span></div>
       <select class="input sel" id="remind" aria-label="Hora del recordatorio"><option value="-1">Apagado</option><option value="12">12:00 m.</option><option value="18">6:00 p. m.</option><option value="20">8:00 p. m.</option><option value="21">9:00 p. m.</option></select></div>
   </div>

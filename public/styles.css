@@ -379,3 +379,13 @@ details.closed .ccard{box-shadow:none;background:var(--fill)}
 .redes .red .tx{min-width:0}
 .redes .red .tx span{max-width:none}
 @media (max-width:520px){.redes{grid-template-columns:1fr}}
+
+.pbanner{display:flex;align-items:center;gap:12px;padding:14px 12px 14px 16px;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 40%,transparent),var(--shadow)}
+.pbanner[hidden]{display:none}
+.pbanner p{flex:1;margin:0;font-size:14px;line-height:1.35}
+.pbanner .ib svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+@media(min-width:900px){#v-inicio .pbanner{grid-column:1/-1}}
+details.tips{margin:4px 0 8px;font-size:13px;color:var(--ink-soft)}
+details.tips summary{cursor:pointer;color:var(--accent-text);font-weight:500;padding:6px 0}
+details.tips p{margin:6px 0}
+@media(min-width:900px){#v-inicio .pbanner{grid-row:1}#v-inicio:has(.pbanner:not([hidden])) .side{grid-row:2/span 2}}

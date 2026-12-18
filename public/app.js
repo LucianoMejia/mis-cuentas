@@ -907,12 +907,17 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function b64ToU8(b64) { const p = '='.repeat((4 - (b64.length % 4)) % 4); const raw = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); }
 async function currentSub() { const reg = await navigator.serviceWorker.ready; return reg.pushManager.getSubscription(); }
+function pushBanner(show, text) {
+  const b = $('pushBanner'); if (!b || sessionStorage.getItem('mc_pbx')) { if (b) b.hidden = true; return; }
+  b.hidden = !show; if (text) $('pbText').textContent = text;
+}
 async function refreshPushUi() {
   const btn = $('pushBtn'), note = $('pushNote');
   if (!window.isSecureContext) { btn.disabled = true; note.textContent = 'Requiere que la app se abra por https.'; return; }
-  if (!pushSupported()) { btn.disabled = true; note.textContent = isIOS && !standalone() ? 'En iPhone: primero agrégala a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : 'Este navegador no admite notificaciones.'; return; }
+  if (!pushSupported()) { pushBanner(isIOS && !standalone(), 'En iPhone, para recibir avisos con la app cerrada: toca Compartir → «Agregar a inicio» y ábrela desde ahí.'); btn.disabled = true; note.textContent = isIOS && !standalone() ? 'En iPhone: primero agrégala a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : 'Este navegador no admite notificaciones.'; return; }
   const sub = await currentSub().catch(() => null);
-  if (Notification.permission === 'denied') { btn.disabled = true; note.textContent = 'Bloqueadas en este navegador. Actívalas en los permisos del sitio.'; return; }
+  pushBanner(!sub && Notification.permission !== 'denied', 'Activa las notificaciones para recibir avisos aunque la app esté cerrada.');
+  if (Notification.permission === 'denied') { pushBanner(true, 'Las notificaciones están bloqueadas: toca el candado junto a la dirección → Permisos → Notificaciones → Permitir.'); btn.disabled = true; note.textContent = 'Bloqueadas en este navegador. Actívalas en los permisos del sitio.'; return; }
   btn.disabled = false; btn.textContent = sub ? 'Probar' : 'Activar';
   note.textContent = sub ? 'Activadas en este equipo.' : 'Recordatorios y avisos de presupuesto.';
 }
@@ -929,6 +934,9 @@ $('pushBtn').onclick = async () => {
   } catch (e) { toast(e.message || 'No se pudieron activar las notificaciones.'); }
   refreshPushUi();
 };
+
+$('pbBtn').onclick = () => $('pushBtn').click();
+$('pbX').onclick = () => { $('pushBanner').hidden = true; try { sessionStorage.setItem('mc_pbx', '1'); } catch {} };
 
 /* ================= instalar la app ================= */
 let installEvt = null;
