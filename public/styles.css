@@ -292,3 +292,13 @@ details.closed .ccard{box-shadow:none;background:var(--fill)}
 @media (max-width:520px){.dock button{width:64px;font-size:10px}.dock button svg{width:21px;height:21px}}
 @media (max-width:360px){.dock button{width:58px}}
 .auth-card .ver{margin:14px 0 0;font-size:11.5px;color:var(--ink-faint)}
+
+.author{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.author .avatar{width:46px;height:46px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font:600 17px var(--font-display);flex:none}
+.author b{display:block;font:600 16px var(--font-display)}
+.redes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.redes .red{display:flex;flex-direction:column;gap:1px;padding:8px 12px;border-radius:var(--radius-sm);background:var(--fill);text-decoration:none;color:var(--ink);font-size:12.5px;min-width:120px;transition:background-color 160ms var(--ease-out),transform 160ms var(--ease-out)}
+.redes .red b{font-size:13.5px}
+.redes .red span{color:var(--ink-soft)}
+.redes .red:active{transform:scale(.97)}
+@media (hover:hover) and (pointer:fine){.redes .red:hover{background:var(--fill-strong)}}

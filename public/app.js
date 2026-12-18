@@ -908,10 +908,24 @@ async function loadAdmin() {
   for (const e of log.slice(0, 50)) lg.append(evRow(e, true));
 }
 
+/* ================= autor ================= */
+fetch('/autor.json').then((r) => r.json()).then((a) => {
+  $('autorNombre').textContent = a.nombre || '';
+  $('autorRol').textContent = a.rol || '';
+  $('autorIni').textContent = String(a.nombre || '').split(/\s+/).map((x) => x[0] || '').join('').slice(0, 2).toUpperCase();
+  const box = $('autorRedes'); box.textContent = '';
+  for (const r of a.redes || []) {
+    if (!/^https:\/\//.test(r.url || '')) continue;
+    const l = el('a', 'red'); l.href = r.url; l.target = '_blank'; l.rel = 'noopener';
+    l.append(el('b', null, r.red || ''), el('span', null, r.usuario || r.url.replace(/^https:\/\/(www\.)?/, '')));
+    box.append(l);
+  }
+}).catch(() => {});
+
 /* ================= versión ================= */
 fetch('/salud').then((r) => r.json()).then((d) => {
   const c = String(d.commit || '').slice(0, 7);
-  $('appVer').textContent = 'versión ' + d.version;
+  $('appVer').textContent = 'Versión ' + d.version;
   $('lgVer').textContent = 'Versión ' + d.version + (c ? ' · ' + c : '');
   const box = $('appCommit'); box.textContent = '';
   if (c) {
