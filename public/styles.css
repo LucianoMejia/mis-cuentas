@@ -341,7 +341,8 @@ details.closed .ccard{box-shadow:none;background:var(--fill)}
 @media (min-width:900px){
   .view.set{display:block;columns:2;column-gap:16px}
   .view.set>*{break-inside:avoid;margin-bottom:16px;display:block}
-  .view.set>.card.about,.view.set>.span2{column-span:all}
+  .view.set>*{width:100%}
+  .view.set::after{content:"";display:block;height:1px}
 }
 
 /* ================= celular angosto ================= */
