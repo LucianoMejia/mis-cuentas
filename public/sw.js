@@ -1,6 +1,6 @@
 'use strict';
 // Service worker: permite instalar la app, abrirla sin conexión y recibir notificaciones.
-const VERSION = 'mc-v8';
+const VERSION = 'mc-v9';
 // Rutas relativas al lugar donde está instalada la app.
 const SHELL = ['./', 'index.html', 'styles.css', 'icons.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 const SHELL_URLS = SHELL.map((p) => new URL(p, self.registration.scope).href);
@@ -10,7 +10,7 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('mc-') && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
