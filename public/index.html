@@ -53,7 +53,7 @@
     <div class="sync" id="sync"><i></i><span>Conectando</span></div>
     <div class="mes">
       <button class="ib" id="prev" aria-label="Mes anterior"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-      <b id="mesTxt">&nbsp;</b>
+      <button class="mesbtn" id="mesTxt" type="button" aria-haspopup="dialog" aria-expanded="false" title="Elegir mes"><span id="mesLbl">&nbsp;</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
       <button class="ib" id="next" aria-label="Mes siguiente"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
     </div>
     <div class="sep hm"></div>
@@ -61,6 +61,16 @@
     <button class="ib" id="bellBtn" aria-label="Avisos" title="Avisos"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="badge" id="badge" hidden>0</span></button>
     <button class="ib" id="lockBtn" aria-label="Bloquear" title="Bloquear ahora" hidden><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
   </nav>
+  <div class="pop" id="monthPop" role="dialog" aria-label="Elegir mes">
+    <div class="ynav">
+      <button class="ib" id="yPrev" type="button" aria-label="Año anterior"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <b id="yLbl"></b>
+      <button class="ib" id="yNext" type="button" aria-label="Año siguiente"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+    </div>
+    <div class="mgrid" id="mGrid"></div>
+    <hr>
+    <button class="item" id="mToday" type="button"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Ir al mes actual</button>
+  </div>
 </div>
 
 <main>
@@ -101,7 +111,29 @@
 
   <div class="card side">
     <h2>Movimientos</h2>
+    <div class="filters" id="filters">
+      <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input class="input" id="fQ" type="search" placeholder="Buscar por nota o categoría" aria-label="Buscar"></label>
+      <div class="frow">
+        <div class="seg" role="group" aria-label="Tipo">
+          <button type="button" data-t="" class="on">Todos</button><button type="button" data-t="g">Gastos</button><button type="button" data-t="i">Ingresos</button>
+        </div>
+        <select class="input sel" id="fPer" aria-label="Periodo">
+          <option value="mes">Mes elegido</option><option value="3m">Últimos 3 meses</option><option value="anio">Año del mes elegido</option><option value="todo">Todo</option><option value="rango">Fechas…</option>
+        </select>
+        <select class="input sel" id="fCat" aria-label="Categoría"><option value="">Todas las categorías</option></select>
+        <button class="btn small" id="fMoreBtn" type="button" aria-expanded="false">Más filtros</button>
+      </div>
+      <div class="more" id="fMore" hidden>
+        <label class="field">Desde<input class="input" id="fDesde" type="date"></label>
+        <label class="field">Hasta<input class="input" id="fHasta" type="date"></label>
+        <label class="field">Monto mínimo<input class="input" id="fMin" inputmode="numeric" placeholder="0"></label>
+        <label class="field">Monto máximo<input class="input" id="fMax" inputmode="numeric" placeholder="Sin límite"></label>
+        <label class="field">Orden<select class="input" id="fOrd"><option value="reciente">Más recientes</option><option value="antiguo">Más antiguos</option><option value="mayor">Mayor monto</option><option value="menor">Menor monto</option></select></label>
+      </div>
+      <div class="fsum"><span id="fSum"></span><span class="fbtns"><button class="btn small" id="fClear" type="button" hidden>Limpiar</button><button class="btn small" id="fExport" type="button">Exportar esto</button></span></div>
+    </div>
     <ul class="list" id="list"><li class="empty">Cargando…</li></ul>
+    <button class="btn wide" id="moreList" type="button" hidden>Mostrar más</button>
   </div>
 </section>
 
@@ -119,6 +151,14 @@
       <div class="card"><h2>Actividad de seguridad</h2><ul class="list log" id="secLog"></ul></div>
     </div>
   </div>
+</section>
+
+<!-- Créditos -->
+<section class="view" id="v-creditos" hidden>
+  <div class="kpis" id="cKpis"></div>
+  <div class="chead"><h2>Mis créditos</h2><button class="btn primary" id="cNew" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nuevo crédito</button></div>
+  <div class="clist" id="cList"></div>
+  <details class="card closed" id="cClosedBox" hidden><summary>Créditos pagados <span id="cClosedN"></span></summary><div class="clist" id="cClosed"></div></details>
 </section>
 
 <!-- Ajustes -->
@@ -154,6 +194,11 @@
     <div class="opt"><div><b>Descargar para Excel</b><span class="note">Todos tus movimientos en un archivo .csv.</span></div><button class="btn" id="dl" type="button">Descargar</button></div>
     <p class="note live" id="setHint" aria-live="polite"></p>
   </div>
+  <div class="card about">
+    <h2>Acerca de</h2>
+    <p><b>Mis cuentas</b> <span class="note" id="appVer"></span></p>
+    <p class="note">Creado por Luciano Mejía. Hecho con Go y la librería estándar, sin rastreadores ni servicios de terceros: tus datos se quedan en tu servidor.</p>
+  </div>
 </section>
 
 <!-- Administración -->
@@ -183,6 +228,7 @@
 <div class="dock"><nav class="bar" id="dockBar" aria-label="Secciones">
   <button data-v="inicio" class="on"><svg viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
   <button data-v="stats"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Estadísticas</button>
+  <button data-v="creditos"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Créditos</button>
   <button data-v="ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Ajustes</button>
   <button data-v="admin" id="adminTab" hidden><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Admin</button>
 </nav></div>
@@ -213,6 +259,30 @@
     <div id="dlgFields"></div>
     <p class="err" id="dlgErr" role="alert"></p>
     <div class="acts"><button class="btn" id="dlgNo" type="button">Cancelar</button><button class="btn primary" id="dlgOk">Aceptar</button></div>
+  </form>
+</div>
+
+<!-- Crédito -->
+<div class="modal-bg" id="credDlg" role="dialog" aria-modal="true" aria-labelledby="credT">
+  <form class="modal wide" id="credForm" autocomplete="off">
+    <h3 id="credT">Nuevo crédito</h3>
+    <div class="seg" role="group" aria-label="Tipo de crédito" id="crTipo">
+      <button type="button" data-t="debo" class="on">Yo debo</button><button type="button" data-t="me_deben">Me deben</button>
+    </div>
+    <div class="fgrid">
+      <label class="field full">Nombre<input class="input" id="crNombre" maxlength="60" placeholder="Ej. Tarjeta Visa, Préstamo moto" required></label>
+      <label class="field">Entidad o persona<input class="input" id="crEntidad" maxlength="60" placeholder="Banco, persona…"></label>
+      <label class="field">Monto<input class="input" id="crMonto" inputmode="numeric" placeholder="0" required></label>
+      <label class="field">Tasa efectiva anual (%)<input class="input" id="crTasa" inputmode="decimal" placeholder="0 si no cobra interés"></label>
+      <label class="field">Número de cuotas<input class="input" id="crCuotas" inputmode="numeric" placeholder="0 = sin cuotas fijas"></label>
+      <label class="field">Valor de la cuota<input class="input" id="crCuota" inputmode="numeric" placeholder="Se calcula sola"></label>
+      <label class="field">Día de pago (1 a 31)<input class="input" id="crDia" inputmode="numeric" placeholder="Ej. 15"></label>
+      <label class="field">Fecha de inicio<input class="input" id="crInicio" type="date"></label>
+      <label class="field full">Notas<input class="input" id="crNotas" maxlength="300" placeholder="Opcional"></label>
+    </div>
+    <p class="note" id="crCalc"></p>
+    <p class="err" id="crErr" role="alert"></p>
+    <div class="acts"><button class="btn" id="crNo" type="button">Cancelar</button><button class="btn primary" id="crOk">Guardar</button></div>
   </form>
 </div>
 

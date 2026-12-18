@@ -224,31 +224,33 @@ func (p *Pusher) SendToUser(uid int64, body, tag string) int {
 
 func (a *App) reminderTick() {
 	for _, u := range a.store.ListUsers() {
-		if !u.Activo || u.Ajustes.Recordatorio < 0 || u.Ajustes.Recordatorio > 23 {
+		if !u.Activo || len(a.store.UserPush(u.ID)) == 0 {
 			continue
 		}
-		if len(a.store.UserPush(u.ID)) == 0 {
-			continue
+		now := a.userNow(u)
+		today := now.Format("2006-01-02")
+		hour := u.Ajustes.Recordatorio
+		// Cuotas que vencen hoy o mañana: a la hora del recordatorio, o a las 9:00 si está apagado.
+		credHour := hour
+		if credHour < 0 || credHour > 23 {
+			credHour = 9
 		}
-		loc, err := time.LoadLocation(u.Ajustes.Zona)
-		if err != nil {
-			loc, err = time.LoadLocation(a.cfg.Timezone)
-			if err != nil {
-				loc = time.UTC
+		if now.Hour() == credHour {
+			key := fmt.Sprintf("remc_%d", u.ID)
+			if a.store.GetConfig(key) != today {
+				a.store.SetConfig(key, today)
+				a.creditReminders(u, now)
 			}
 		}
-		now := time.Now().In(loc)
-		if now.Hour() != u.Ajustes.Recordatorio {
-			continue
-		}
-		today := now.Format("2006-01-02")
-		key := fmt.Sprintf("rem_%d", u.ID)
-		if a.store.GetConfig(key) == today {
-			continue
-		}
-		a.store.SetConfig(key, today)
-		if !a.store.HasMovOn(u.ID, today) {
-			a.push.SendToUser(u.ID, "Hoy no has anotado movimientos. ¿Gastaste algo? Anótalo en un momento.", "recordatorio")
+		// Recordatorio de anotar.
+		if hour >= 0 && hour <= 23 && now.Hour() == hour {
+			key := fmt.Sprintf("rem_%d", u.ID)
+			if a.store.GetConfig(key) != today {
+				a.store.SetConfig(key, today)
+				if !a.store.HasMovOn(u.ID, today) {
+					a.push.SendToUser(u.ID, "Hoy no has anotado movimientos. ¿Gastaste algo? Anótalo en un momento.", "recordatorio")
+				}
+			}
 		}
 	}
 }

@@ -149,6 +149,8 @@ func (a *App) routes(mux *http.ServeMux) {
 	api.HandleFunc("DELETE /api/admin/usuarios/{id}", a.requireAdmin(a.adminDelete))
 	api.HandleFunc("GET /api/admin/actividad", a.requireAdmin(a.adminActivity))
 
+	a.creditRoutes(api)
+
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { jsonErr(w, http.StatusNotFound, "No encontrado.") })
 
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

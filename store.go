@@ -103,6 +103,7 @@ type Store struct {
 	config   map[string]string
 	events   []Event
 	movs     map[int64]map[string]*Mov
+	creds    map[int64]*credData
 	next     struct{ user, session, event int64 }
 
 	dirtyCore, dirtyEvents bool
@@ -383,6 +384,8 @@ func (s *Store) DeleteUser(id int64) error {
 		}
 	}
 	os.Remove(s.movPath(id))
+	os.Remove(s.credPath(id))
+	delete(s.creds, id)
 	return s.saveCoreLocked()
 }
 

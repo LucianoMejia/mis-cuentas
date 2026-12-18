@@ -15,10 +15,12 @@ Es un **monolito en Go**: **un solo servidor en Pterodactyl** sirve la página y
 | Área | Detalle |
 |---|---|
 | Anotar | Monto, categoría con un toque, nota y fecha. Dictado por voz: «gasté 25 mil en almuerzo». Borrar con deshacer. |
-| Inicio | Disponible del mes, ingresos, gastos, barra de presupuesto, lista por día. |
+| Inicio | Disponible del mes, ingresos, gastos, barra de presupuesto, lista por día. Selector de mes y año arriba para saltar a cualquier mes (los meses con movimientos llevan un punto). |
+| Filtros | Búsqueda por nota o categoría, tipo (gastos o ingresos), categoría, periodo (mes, últimos 3 meses, año, todo o fechas), rango de montos y orden. Muestra los totales de lo filtrado y permite exportarlo a CSV. |
+| Créditos | Préstamos, tarjetas y dinero que te deben: cuota calculada con la tasa efectiva anual, saldo pendiente, cuotas pagadas, próxima fecha de pago, historial de pagos. Cada pago puede anotarse solo como movimiento. Se cierran solos al terminar de pagar. |
 | Estadísticas | Promedio diario, estimado al cierre, comparación con el mes anterior, tasa de ahorro, racha, últimos 6 meses, gasto por día, por categoría y por día de la semana. |
 | Seguridad | Contraseñas con PBKDF2-SHA256, cookie `HttpOnly`/`SameSite=Strict`, límite de intentos, PIN, bloqueo automático, ocultar montos, registro de accesos con equipo e IP, cerrar sesiones a distancia. |
-| Avisos | Notificaciones push (presupuesto al 80% y 100%, recordatorio diario si no anotaste nada) y avisos dentro de la app. |
+| Avisos | Notificaciones push (presupuesto al 80% y 100%, cuotas que vencen hoy o mañana, recordatorio diario si no anotaste nada) y avisos dentro de la app (también cuotas vencidas o que vencen en 3 días). |
 | Administración | Crear cuentas, restablecer contraseñas, desactivar o borrar cuentas, actividad reciente. También por comandos en la consola del servidor. |
 | Datos | Descarga en CSV para Excel. |
 
@@ -44,9 +46,11 @@ Todo vive **en tu servidor**, dentro de la carpeta `data/`:
 data/
 ├── core.json        cuentas, ajustes, sesiones, suscripciones de notificaciones, claves del servidor
 ├── eventos.json     registro de actividad (últimos 5.000 eventos)
-└── mov/
-    ├── 1.json       movimientos de la cuenta 1
-    └── 2.json       movimientos de la cuenta 2
+├── mov/
+│   ├── 1.json       movimientos de la cuenta 1
+│   └── 2.json       movimientos de la cuenta 2
+└── cred/
+    └── 1.json       créditos y pagos de la cuenta 1
 ```
 
 - Mientras la app corre, los datos están en memoria. Cada cambio se escribe a disco al instante con **escritura atómica**: primero un archivo temporal, luego `fsync` y al final se renombra sobre el original. Así un apagón nunca deja un archivo a medias.
@@ -67,6 +71,7 @@ Este formato está pensado para uso personal o familiar: decenas de cuentas y mi
 | `store.go` | Almacenamiento en archivos JSON con escritura atómica |
 | `security.go` | Contraseñas, sesiones, límite de intentos, cabeceras y protección CSRF |
 | `api.go` | API REST (`/api/...`) y administración |
+| `credits.go` | Créditos: cuota, pagos, saldo, vencimientos y avisos |
 | `push.go` | Notificaciones Web Push y recordatorio diario |
 | `console.go` | Comandos de la consola de Pterodactyl |
 | `web.go` | Sirve la página incrustada en el ejecutable |

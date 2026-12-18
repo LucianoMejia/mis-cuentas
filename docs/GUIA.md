@@ -213,6 +213,11 @@ Con esto, cada `git push` a `main` prueba, compila, publica un Release y **actua
 
 Desde la consola de Pterodactyl también puedes usar `crear maria`.
 
+**Para empezar a usarla:**
+- Toca el **mes** en la barra de arriba para saltar a cualquier mes o año.
+- En **Movimientos** usa la búsqueda y **Más filtros** (fechas, montos, orden). **Exportar esto** descarga solo lo filtrado.
+- En **Créditos → Nuevo crédito** registra tus préstamos y tarjetas: con el monto, la tasa efectiva anual y el número de cuotas, la app calcula la cuota. Pon el **día de pago** para recibir avisos un día antes y el mismo día.
+
 ---
 
 ## 8. Instalarla en el celular, la tablet y el computador

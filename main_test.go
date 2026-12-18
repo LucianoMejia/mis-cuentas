@@ -18,6 +18,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMain(m *testing.M) {
@@ -379,4 +380,138 @@ func TestSameServerOnly(t *testing.T) {
 	expect(t, s, 401, "token por cabecera")
 	s, _, _, _ = c.do("GET", "/api/me", nil)
 	expect(t, s, 200, "cookie")
+}
+
+func TestCuotaFija(t *testing.T) {
+	if c := cuotaFija(1_200_000, 0, 12); c != 100_000 {
+		t.Fatalf("sin interés: %d", c)
+	}
+	// 10.000.000 a 24 meses al 26,82% E.A. (≈2% mensual) → ≈ 528.711
+	if c := cuotaFija(10_000_000, 26.82, 24); c < 528_000 || c > 529_500 {
+		t.Fatalf("cuota con interés fuera de rango: %d", c)
+	}
+}
+
+func TestProximoVencimiento(t *testing.T) {
+	loc, _ := time.LoadLocation("America/Bogota")
+	hoy := time.Date(2026, 2, 10, 12, 0, 0, 0, loc)
+	c := Credito{ID: "c1", DiaPago: 31}
+	if got := proximoVencimiento(c, nil, hoy); got != "2026-02-28" {
+		t.Fatalf("debe ajustar al último día del mes: %s", got)
+	}
+	c.DiaPago = 5
+	if got := proximoVencimiento(c, nil, hoy); got != "2026-02-05" {
+		t.Fatalf("sin pago este mes, vence el 5 (vencida): %s", got)
+	}
+	if got := proximoVencimiento(c, []Pago{{CreditoID: "c1", Fecha: "2026-02-04"}}, hoy); got != "2026-03-05" {
+		t.Fatalf("con pago este mes, pasa al siguiente: %s", got)
+	}
+	hoy = time.Date(2026, 12, 20, 0, 0, 0, 0, loc)
+	if got := proximoVencimiento(c, []Pago{{CreditoID: "c1", Fecha: "2026-12-01"}}, hoy); got != "2027-01-05" {
+		t.Fatalf("cambio de año: %s", got)
+	}
+}
+
+func TestCreditos(t *testing.T) {
+	dir := t.TempDir()
+	_, srv := newTestApp(t, dir)
+	c := newClient(t, srv.URL)
+	c.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+
+	s, _, _, _ := c.do("POST", "/api/creditos", map[string]any{"tipo": "debo", "nombre": "", "monto": 100})
+	expect(t, s, 400, "sin nombre")
+	s, _, _, _ = c.do("POST", "/api/creditos", map[string]any{"tipo": "otro", "nombre": "X", "monto": 100})
+	expect(t, s, 400, "tipo inválido")
+
+	s, res, _, _ := c.do("POST", "/api/creditos", map[string]any{"tipo": "debo", "nombre": "Moto", "entidad": "Banco", "monto": 1200000, "tasa": 0, "cuotas": 3, "diaPago": 5, "fechaInicio": "2026-10-01"})
+	expect(t, s, 201, "crear crédito")
+	cr := res["creditos"].([]any)[0].(map[string]any)
+	id := cr["id"].(string)
+	if cr["cuota"].(float64) != 400000 || cr["total"].(float64) != 1200000 || cr["pendiente"].(float64) != 1200000 {
+		t.Fatalf("cálculo inicial incorrecto: %v", cr)
+	}
+
+	// Pago que crea movimiento de gasto en Deudas
+	s, res, _, _ = c.do("POST", "/api/creditos/"+id+"/pagos", map[string]any{"monto": 400000, "fecha": "2026-12-05"})
+	expect(t, s, 201, "pago")
+	mov := res["movimiento"].(map[string]any)
+	if mov["tipo"] != "g" || mov["categoria"] != "Deudas" || mov["monto"].(float64) != 400000 {
+		t.Fatalf("movimiento del pago incorrecto: %v", mov)
+	}
+	_, _, list, _ := c.do("GET", "/api/movimientos", nil)
+	if len(list) != 1 {
+		t.Fatal("el pago debe aparecer en movimientos")
+	}
+	// Pago sin anotar movimiento
+	c.do("POST", "/api/creditos/"+id+"/pagos", map[string]any{"monto": 400000, "fecha": "2026-12-06", "anotar": false})
+	_, _, list, _ = c.do("GET", "/api/movimientos", nil)
+	if len(list) != 1 {
+		t.Fatal("con anotar=false no debe crear movimiento")
+	}
+	s, _, _, _ = c.do("POST", "/api/creditos/"+id+"/pagos", map[string]any{"monto": -1, "fecha": "2026-12-06"})
+	expect(t, s, 400, "pago negativo")
+
+	// Último pago: queda cerrado
+	_, res, _, _ = c.do("POST", "/api/creditos/"+id+"/pagos", map[string]any{"monto": 400000, "fecha": "2026-12-07"})
+	cr = res["creditos"].([]any)[0].(map[string]any)
+	if cr["pendiente"].(float64) != 0 || cr["cerrado"] != true || cr["pagosHechos"].(float64) != 3 {
+		t.Fatalf("debería quedar pagado y cerrado: %v", cr)
+	}
+	// Borrar un pago reabre el crédito y borra su movimiento
+	pagos := res["pagos"].([]any)
+	var pid string
+	for _, p := range pagos {
+		if p.(map[string]any)["movId"] != nil {
+			pid = p.(map[string]any)["id"].(string)
+		}
+	}
+	_, res, _, _ = c.do("DELETE", "/api/creditos/"+id+"/pagos/"+pid, nil)
+	cr = res["creditos"].([]any)[0].(map[string]any)
+	if cr["cerrado"] != false || cr["pendiente"].(float64) != 400000 {
+		t.Fatalf("debería reabrirse: %v", cr)
+	}
+
+	// Me deben: el abono es un ingreso
+	_, res, _, _ = c.do("POST", "/api/creditos", map[string]any{"tipo": "me_deben", "nombre": "Préstamo a Juan", "monto": 300000})
+	var jid string
+	for _, x := range res["creditos"].([]any) {
+		if x.(map[string]any)["tipo"] == "me_deben" {
+			jid = x.(map[string]any)["id"].(string)
+		}
+	}
+	_, res, _, _ = c.do("POST", "/api/creditos/"+jid+"/pagos", map[string]any{"monto": 100000, "fecha": "2026-12-10"})
+	if res["movimiento"].(map[string]any)["tipo"] != "i" {
+		t.Fatal("el abono de quien me debe es un ingreso")
+	}
+
+	// Editar
+	s, res, _, _ = c.do("PUT", "/api/creditos/"+jid, map[string]any{"nombre": "Juan"})
+	expect(t, s, 200, "editar")
+
+	// Otra cuenta no ve ni toca estos créditos
+	admin := c
+	admin.do("POST", "/api/admin/usuarios", map[string]any{"usuario": "otra", "clave": "Temporal12345"})
+	o := newClient(t, srv.URL)
+	o.do("POST", "/api/auth/login", map[string]string{"usuario": "otra", "clave": "Temporal12345"})
+	_, res, _, _ = o.do("GET", "/api/creditos", nil)
+	if len(res["creditos"].([]any)) != 0 {
+		t.Fatal("otra cuenta no debe ver créditos ajenos")
+	}
+	s, _, _, _ = o.do("DELETE", "/api/creditos/"+jid, nil)
+	expect(t, s, 404, "borrar crédito ajeno")
+
+	// Persiste tras reiniciar
+	srv.Close()
+	_, srv2 := newTestApp(t, dir)
+	c2 := newClient(t, srv2.URL)
+	c2.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+	_, res, _, _ = c2.do("GET", "/api/creditos", nil)
+	if len(res["creditos"].([]any)) != 2 || len(res["pagos"].([]any)) != 3 {
+		t.Fatalf("no persistió: %v", res)
+	}
+	s, res, _, _ = c2.do("DELETE", "/api/creditos/"+id, nil)
+	expect(t, s, 200, "borrar crédito")
+	if len(res["creditos"].([]any)) != 1 {
+		t.Fatal("no se borró")
+	}
 }
