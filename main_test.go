@@ -533,3 +533,64 @@ func TestCacheBusting(t *testing.T) {
 	res, _ = http.DefaultClient.Do(req)
 	expect(t, res.StatusCode, 304, "app.js sin cambios")
 }
+
+func TestSwitchAccounts(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	c := newClient(t, srv.URL)
+	if s, _, _, _ := c.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"}); s != 200 {
+		t.Fatal("login admin", s)
+	}
+	for _, u := range []string{"ana", "beto"} {
+		if s, _, _, _ := c.do("POST", "/api/admin/usuarios", map[string]any{"usuario": u, "nombre": u, "clave": "Temporal12345"}); s != 201 && s != 200 {
+			t.Fatal("crear", u, s)
+		}
+	}
+	// Agrega ana sin cerrar admin.
+	if s, _, _, _ := c.do("POST", "/api/auth/login", map[string]string{"usuario": "ana", "clave": "Temporal12345"}); s != 200 {
+		t.Fatal("login ana", s)
+	}
+	_, me, _, _ := c.do("GET", "/api/me", nil)
+	if me["usuario"].(map[string]any)["usuario"] != "ana" {
+		t.Fatal("activa debería ser ana", me)
+	}
+	_, ls, _, _ := c.do("GET", "/api/cuentas", nil)
+	if n := len(ls["cuentas"].([]any)); n != 2 {
+		t.Fatal("deberían ser 2 cuentas", ls)
+	}
+	// Volver a admin.
+	if s, _, _, _ := c.do("POST", "/api/cuentas/cambiar", map[string]string{"usuario": "admin"}); s != 200 {
+		t.Fatal("cambiar", s)
+	}
+	_, me, _, _ = c.do("GET", "/api/me", nil)
+	if me["usuario"].(map[string]any)["usuario"] != "admin" {
+		t.Fatal("activa debería ser admin", me)
+	}
+	// Una cuenta que no está abierta no se puede tomar.
+	if s, _, _, _ := c.do("POST", "/api/cuentas/cambiar", map[string]string{"usuario": "beto"}); s != 404 {
+		t.Fatal("beto no está abierta", s)
+	}
+	// Entrar otra vez como ana no duplica.
+	c.do("POST", "/api/auth/login", map[string]string{"usuario": "ana", "clave": "Temporal12345"})
+	_, ls, _, _ = c.do("GET", "/api/cuentas", nil)
+	if n := len(ls["cuentas"].([]any)); n != 2 {
+		t.Fatal("sin duplicados", ls)
+	}
+	// Cerrar sesión pasa a la otra cuenta.
+	_, out, _, _ := c.do("POST", "/api/auth/logout", nil)
+	if out["siguiente"] != "admin" {
+		t.Fatal("debería pasar a admin", out)
+	}
+	_, me, _, _ = c.do("GET", "/api/me", nil)
+	if me["usuario"].(map[string]any)["usuario"] != "admin" {
+		t.Fatal("tras salir debería quedar admin", me)
+	}
+	// Cerrar todas.
+	c.do("POST", "/api/auth/login", map[string]string{"usuario": "beto", "clave": "Temporal12345"})
+	c.do("POST", "/api/auth/logout?todas=1", nil)
+	if s, _, _, _ := c.do("GET", "/api/me", nil); s != 401 {
+		t.Fatal("todas cerradas", s)
+	}
+	if s, _, _, _ := c.do("GET", "/api/cuentas", nil); s != 401 {
+		t.Fatal("lista sin sesión", s)
+	}
+}

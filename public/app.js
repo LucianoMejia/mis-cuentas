@@ -60,8 +60,22 @@ function setSync(cls, txt) { const s = $('sync'); s.className = 'sync ' + cls; s
 
 /* ================= pantallas ================= */
 function showOnly(id) { for (const x of ['login', 'mustChange', 'app']) $(x).hidden = x !== id; }
+let addingAccount = false;
+function setLoginMode(adding) {
+  addingAccount = adding;
+  $('lgTitle').textContent = adding ? 'Agregar cuenta' : 'Mis cuentas';
+  $('lgSub').textContent = adding ? 'Entra con otra cuenta. La actual sigue abierta y puedes volver a ella desde el menú.' : 'Entra con la cuenta que te dio el administrador.';
+  $('lgCancel').hidden = !adding;
+  if (adding) { $('lgUser').value = ''; $('lgPass').value = ''; }
+}
+function showAddAccount() {
+  closeUser(); closeLock(); setLoginMode(true);
+  showOnly('login'); $('lgErr').textContent = '';
+  setTimeout(() => $('lgUser').focus(), 50);
+}
+$('lgCancel').onclick = () => { setLoginMode(false); showOnly('app'); };
 function showLogin(msg) {
-  S.me = null; S.items = []; closeLock();
+  S.me = null; S.items = []; closeLock(); setLoginMode(false);
   showOnly('login'); $('lgErr').textContent = msg && msg !== 'Inicia sesión.' ? msg : '';
   setTimeout(() => $('lgUser').focus(), 50);
 }
@@ -71,6 +85,7 @@ $('loginForm').addEventListener('submit', async (e) => {
   try {
     await api('POST', '/auth/login', { usuario: $('lgUser').value.trim(), clave: $('lgPass').value });
     $('lgPass').value = '';
+    if (addingAccount) { location.reload(); return; }
     await boot(true);
   } catch (err) { $('lgErr').textContent = err.message; }
   $('lgBtn').disabled = false;
@@ -95,7 +110,8 @@ async function boot(fresh) {
   $('whoName').textContent = S.me.nombre || S.me.usuario; $('whoUser').textContent = '@' + S.me.usuario + (S.me.admin ? ' · administrador' : '');
   $('upName').textContent = S.me.nombre || S.me.usuario; $('upUser').textContent = '@' + S.me.usuario + (S.me.admin ? ' · administrador' : '');
   $('userIni').textContent = String(S.me.nombre || S.me.usuario).split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
-  fillSettings(); renderPinState();
+  fillSettings(); renderPinState(); loadAccounts();
+  try { const m = sessionStorage.getItem('mc_toast'); if (m) { sessionStorage.removeItem('mc_toast'); setTimeout(() => toast(m), 400); } } catch {}
   if (S.me.tienePin && !fresh) showLock('unlock');
   // Ajusta la zona horaria del recordatorio a la de este equipo.
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -387,7 +403,7 @@ function renderStats() {
 }
 
 const EV = {
-  login_ok: ['Inicio de sesión', 'ev-ok'], login_fail: ['Contraseña incorrecta', 'ev-bad'], logout: ['Cierre de sesión', 'ev-info'],
+  login_ok: ['Inicio de sesión', 'ev-ok'], login_fail: ['Contraseña incorrecta', 'ev-bad'], logout: ['Cierre de sesión', 'ev-info'], cambio_cuenta: ['Cambio de cuenta', 'ev-info'],
   pin_ok: ['Desbloqueo con PIN', 'ev-ok'], pin_fallido: ['PIN incorrecto', 'ev-bad'], pin_activado: ['PIN activado', 'ev-info'], pin_cambiado: ['PIN cambiado', 'ev-info'], pin_quitado: ['PIN quitado', 'ev-warn'],
   sesion_cerrada_por_pin: ['Sesión cerrada por intentos de PIN', 'ev-bad'], clave_cambiada: ['Contraseña cambiada', 'ev-info'], clave_restablecida_por_admin: ['Contraseña restablecida por el administrador', 'ev-warn'], clave_restablecida_por_consola: ['Contraseña restablecida desde el servidor', 'ev-warn'],
   sesion_revocada: ['Sesión cerrada a distancia', 'ev-warn'], sesiones_cerradas: ['Se cerraron las demás sesiones', 'ev-warn'],
@@ -650,14 +666,47 @@ let bT = null;
 $('budget').addEventListener('input', (e) => { const v = digits(e.target.value); e.target.value = group(v); clearTimeout(bT); bT = setTimeout(() => saveAj({ presupuesto: v }), 700); });
 $('lockMin').onchange = (e) => saveAj({ bloqueo: Number(e.target.value) });
 $('remind').onchange = (e) => saveAj({ recordatorio: Number(e.target.value) });
-async function logout() {
+let ACCTS = [];
+async function logout(all) {
   closeUser();
-  if (!(await dialog({ title: 'Cerrar sesión', text: 'Tendrás que volver a entrar con tu usuario y contraseña en este dispositivo.', ok: 'Cerrar sesión', danger: true }))) return;
-  await api('POST', '/auth/logout').catch(() => {});
+  const others = ACCTS.filter((c) => !c.activa);
+  const text = all ? 'Se cerrarán todas las cuentas abiertas en este dispositivo.'
+    : others.length ? 'Se cierra @' + S.me.usuario + ' y pasas a @' + others[0].usuario + '.'
+    : 'Tendrás que volver a entrar con tu usuario y contraseña en este dispositivo.';
+  if (!(await dialog({ title: all ? 'Cerrar todas las cuentas' : 'Cerrar sesión', text, ok: all ? 'Cerrar todas' : 'Cerrar sesión', danger: true }))) return;
+  const r = await api('POST', '/auth/logout' + (all ? '?todas=1' : '')).catch(() => ({}));
   try { sessionStorage.clear(); } catch {}
+  if (r && r.siguiente) { try { sessionStorage.setItem('mc_toast', 'Ahora estás en @' + r.siguiente); } catch {} location.reload(); return; }
   showLogin('Cerraste sesión.');
 }
-$('logoutBtn').onclick = logout;
+async function switchTo(usuario) {
+  closeUser();
+  try {
+    await api('POST', '/cuentas/cambiar', { usuario });
+    try { sessionStorage.setItem('mc_toast', 'Ahora estás en @' + usuario); } catch {}
+    location.reload();
+  } catch (e) { toast(e.message); loadAccounts(); }
+}
+function initials(n) { return String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase() || '·'; }
+async function loadAccounts() {
+  try { ACCTS = (await api('GET', '/cuentas')).cuentas || []; } catch { ACCTS = []; }
+  const box = $('upAccts'); box.textContent = '';
+  const others = ACCTS.filter((c) => !c.activa);
+  if (others.length) {
+    box.append(el('h4', null, 'Cambiar a'));
+    for (const c of others) {
+      const b = el('button', 'item acct'); b.type = 'button'; b.setAttribute('role', 'menuitem');
+      const av = el('span', 'mini', initials(c.nombre || c.usuario));
+      const tx = el('span', 'tx'); tx.append(el('b', null, c.nombre || c.usuario), el('span', null, '@' + c.usuario));
+      b.append(av, tx); b.onclick = () => switchTo(c.usuario);
+      box.append(b);
+    }
+  }
+  $('upOutAll').hidden = !others.length;
+  $('upOutTxt').textContent = others.length ? 'Cerrar sesión de @' + (S.me?.usuario || '') : 'Cerrar sesión';
+  $('userBtn').classList.toggle('multi', others.length > 0);
+}
+$('logoutBtn').onclick = () => logout(false);
 
 /* menú de cuenta */
 function closeUser() { $('userPop').classList.remove('show'); $('userBtn').setAttribute('aria-expanded', 'false'); }
@@ -667,6 +716,7 @@ function openUser() {
   pop.style.top = (r.bottom + 8) + 'px';
   pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
   $('upLock').hidden = !S.me?.tienePin;
+  loadAccounts();
   pop.classList.add('show'); $('userBtn').setAttribute('aria-expanded', 'true');
   setTimeout(() => pop.querySelector('.item')?.focus(), 30);
 }
@@ -677,7 +727,9 @@ addEventListener('resize', closeUser);
 $('userPop').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-u]'); if (!b) return;
   const u = b.dataset.u;
-  if (u === 'salir') return logout();
+  if (u === 'salir') return logout(false);
+  if (u === 'salirtodas') return logout(true);
+  if (u === 'agregar') return showAddAccount();
   closeUser();
   if (u === 'ajustes') go('ajustes');
   else if (u === 'clave') $('pwBtn').click();

@@ -22,11 +22,12 @@
 <section class="auth" id="login" hidden>
   <form class="auth-card" id="loginForm" autocomplete="on">
     <div class="logo big"><svg viewBox="0 0 24 24"><path d="M3 7h18v12H3z"/><path d="M16 13h2"/><path d="M3 7l12-3v3"/></svg></div>
-    <h1>Mis cuentas</h1>
-    <p class="note">Entra con la cuenta que te dio el administrador.</p>
+    <h1 id="lgTitle">Mis cuentas</h1>
+    <p class="note" id="lgSub">Entra con la cuenta que te dio el administrador.</p>
     <label class="field">Usuario<input class="input" id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label class="field">Contraseña<input class="input" id="lgPass" name="password" type="password" autocomplete="current-password" required></label>
     <button class="btn primary wide" id="lgBtn">Entrar</button>
+    <button class="btn wide lgback" id="lgCancel" type="button" hidden>Volver</button>
     <p class="err" id="lgErr" role="alert"></p>
     <p class="note ver" id="lgVer"></p>
   </form>
@@ -66,12 +67,16 @@
   <div class="pop userpop" id="userPop" role="menu" aria-label="Mi cuenta">
     <div class="uhead"><b id="upName"></b><span id="upUser"></span></div>
     <hr>
+    <div class="accts" id="upAccts"></div>
+    <button class="item" type="button" role="menuitem" data-u="agregar"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>Agregar otra cuenta</button>
+    <hr>
     <button class="item" type="button" role="menuitem" data-u="ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Ajustes</button>
     <button class="item" type="button" role="menuitem" data-u="clave"><svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M18 5l2 2"/></svg>Cambiar contraseña</button>
     <button class="item" type="button" role="menuitem" data-u="bloquear" id="upLock" hidden><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Bloquear ahora</button>
     <button class="item" type="button" role="menuitem" data-u="otras"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="14" height="10" rx="2"/><rect x="16" y="9" width="6" height="11" rx="1.5"/><path d="M6 18h6"/></svg>Cerrar las demás sesiones</button>
     <hr>
-    <button class="item danger" type="button" role="menuitem" data-u="salir"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>Cerrar sesión</button>
+    <button class="item danger" type="button" role="menuitem" data-u="salir"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span id="upOutTxt">Cerrar sesión</span></button>
+    <button class="item danger" type="button" role="menuitem" data-u="salirtodas" id="upOutAll" hidden><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>Cerrar todas las cuentas</button>
   </div>
   <div class="pop" id="monthPop" role="dialog" aria-label="Elegir mes">
     <div class="ynav">

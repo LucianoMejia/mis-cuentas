@@ -120,6 +120,7 @@ func (a *App) routes(mux *http.ServeMux) {
 	api.HandleFunc("POST /api/auth/logout", a.logout)
 
 	api.HandleFunc("GET /api/me", a.requireAuth(a.me))
+	a.accountRoutes(api)
 	api.HandleFunc("POST /api/me/clave", a.requireAuth(a.changePassword))
 	api.HandleFunc("GET /api/ajustes", a.requireAuth(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, authOf(r).User.Ajustes) }))
 	api.HandleFunc("PUT /api/ajustes", a.requireAuth(a.putAjustes))
@@ -203,6 +204,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.limiter.Clear(userKey)
+	a.keepPreviousOnLogin(w, r, u.ID)
 	a.createSession(w, r, u.ID)
 	a.logEvent(u.ID, "login_ok", r, "")
 	writeJSON(w, 200, map[string]any{"usuario": publicUser(u)})
@@ -212,8 +214,10 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	if au, ok := a.authFromRequest(r); ok {
 		a.logEvent(au.User.ID, "logout", r, "")
 	}
+	all := r.URL.Query().Get("todas") == "1"
 	a.destroySession(w, r)
-	writeJSON(w, 200, map[string]bool{"ok": true})
+	next := a.afterLogout(w, r, all)
+	writeJSON(w, 200, map[string]any{"ok": true, "siguiente": next})
 }
 
 func (a *App) me(w http.ResponseWriter, r *http.Request) {

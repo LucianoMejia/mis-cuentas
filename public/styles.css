@@ -318,3 +318,14 @@ details.closed .ccard{box-shadow:none;background:var(--fill)}
 .userpop .uhead span{font-size:12.5px;color:var(--ink-soft)}
 .pop .item.danger{color:var(--danger)}
 @media (hover:hover) and (pointer:fine){.pop .item:hover{background:var(--fill)}}
+
+.lgback{margin-top:8px}
+.userpop .accts h4{margin:8px 10px 4px;font:600 11px/1 var(--font-ui);letter-spacing:.04em;text-transform:uppercase;color:var(--ink-faint)}
+.pop .item.acct{gap:10px}
+.pop .item.acct .mini{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--fill-strong);color:var(--ink);font:600 11.5px var(--font-display)}
+.pop .item.acct .tx{display:flex;flex-direction:column;gap:1px;min-width:0;text-align:left}
+.pop .item.acct .tx b{font-weight:500;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pop .item.acct .tx span{font-size:12px;color:var(--ink-soft)}
+.userbtn{position:relative}
+.userbtn.multi::after{content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#34C759;box-shadow:0 0 0 2px var(--panel)}
+.userpop{max-height:calc(100vh - 90px);overflow-y:auto}
