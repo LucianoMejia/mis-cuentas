@@ -1,6 +1,6 @@
 'use strict';
 // Service worker: permite instalar la app, abrirla sin conexión y recibir notificaciones.
-const VERSION = 'mc-v6';
+const VERSION = 'mc-v7';
 // Rutas relativas al lugar donde está instalada la app.
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 const SHELL_URLS = SHELL.map((p) => new URL(p, self.registration.scope).href);

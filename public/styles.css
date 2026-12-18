@@ -337,3 +337,27 @@ details.closed .ccard{box-shadow:none;background:var(--fill)}
 .logo.img img{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px rgba(0,40,110,.18))}
 .logo.big.img{width:64px;height:64px;margin:0 auto 14px}
 .logo.big.img img{filter:drop-shadow(0 6px 16px rgba(0,60,160,.28))}
+/* Ajustes en dos columnas sin huecos (tipo mosaico) */
+@media (min-width:900px){
+  .view.set{display:block;columns:2;column-gap:16px}
+  .view.set>*{break-inside:avoid;margin-bottom:16px;display:block}
+  .view.set>.card.about,.view.set>.span2{column-span:all}
+}
+
+/* ================= celular angosto ================= */
+@media (max-width:420px){
+  .top{padding-left:8px;padding-right:8px}
+  .top .bar{gap:0}
+  .top .ib{width:38px;height:38px}
+  #eyeBtn{display:none}
+  .mes .ib{width:32px}
+  .mesbtn{padding:0 4px}
+  .mesbtn svg{display:none}
+  .userbtn{width:32px;height:32px;margin-left:2px}
+  .brand{padding:0 4px}
+}
+@media (max-width:560px){
+  .log li{flex-wrap:wrap;row-gap:2px}
+  .log li b{flex:1 1 60%}
+  .log li span{flex-basis:100%;margin-left:18px;text-align:left}
+}

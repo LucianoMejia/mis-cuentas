@@ -279,7 +279,7 @@ function projection() {
 
 /* ================= pintar ================= */
 function renderAll() {
-  $('mesLbl').textContent = MESES[S.view.m] + ' ' + S.view.y;
+  $('mesLbl').textContent = (innerWidth <= 420 ? MESES[S.view.m].slice(0, 3) : MESES[S.view.m]) + ' ' + S.view.y;
   if (S.locked || !S.me) return;
   renderHome(); renderAlerts();
   if (S.tab === 'stats') renderStats();
@@ -1209,6 +1209,9 @@ const loadVersion = () => fetch(CFG.api + '/salud').then((r) => r.json()).then((
     if (d.fecha) box.append(' · compilado el ' + new Date(d.fecha + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }));
   } else box.textContent = 'Compilación local (sin commit).';
 }).catch(() => {});
+
+let rzT = null;
+addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (S.me) renderAll(); }, 200); });
 
 /* ================= arranque ================= */
 drawChips(); dots();
