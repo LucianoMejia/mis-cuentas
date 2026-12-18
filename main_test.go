@@ -515,3 +515,21 @@ func TestCreditos(t *testing.T) {
 		t.Fatal("no se borró")
 	}
 }
+
+func TestCacheBusting(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	res, _ := http.Get(srv.URL + "/")
+	b, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(b), `src="/app.js?v=`) || !strings.Contains(string(b), `href="/styles.css?v=`) {
+		t.Fatal("index.html debe pedir app.js y styles.css con versión")
+	}
+	res, _ = http.Get(srv.URL + "/app.js?v=x")
+	et := res.Header.Get("ETag")
+	if res.Header.Get("Cache-Control") != "no-cache" || et == "" {
+		t.Fatalf("app.js debe ir con no-cache y ETag: %q %q", res.Header.Get("Cache-Control"), et)
+	}
+	req, _ := http.NewRequest("GET", srv.URL+"/app.js", nil)
+	req.Header.Set("If-None-Match", et)
+	res, _ = http.DefaultClient.Do(req)
+	expect(t, res.StatusCode, 304, "app.js sin cambios")
+}
