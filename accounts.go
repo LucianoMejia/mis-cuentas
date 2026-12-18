@@ -72,7 +72,7 @@ func (a *App) liveOthers(r *http.Request, activeTok string, activeUID int64) ([]
 // keepPreviousOnLogin se llama antes de crear la sesión nueva: si había otra
 // cuenta activa en este navegador, la guarda para poder volver a ella.
 func (a *App) keepPreviousOnLogin(w http.ResponseWriter, r *http.Request, newUID int64) {
-	old := requestToken(r)
+	old := a.requestToken(r)
 	var oldUID int64
 	if old != "" {
 		if u, ok := a.sessionUser(old); ok {
@@ -113,7 +113,7 @@ func accountOut(u User, active bool) map[string]any {
 func (a *App) accountRoutes(api *http.ServeMux) {
 	api.HandleFunc("GET /api/cuentas", a.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		au := authOf(r)
-		toks, users := a.liveOthers(r, requestToken(r), au.User.ID)
+		toks, users := a.liveOthers(r, a.requestToken(r), au.User.ID)
 		a.setAccCookie(w, toks)
 		list := []map[string]any{accountOut(au.User, true)}
 		for _, u := range users {
@@ -129,7 +129,7 @@ func (a *App) accountRoutes(api *http.ServeMux) {
 		}
 		want := strings.ToLower(clip(bStr(b, "usuario"), 64))
 		au := authOf(r)
-		cur := requestToken(r)
+		cur := a.requestToken(r)
 		toks, users := a.liveOthers(r, cur, au.User.ID)
 		for i, u := range users {
 			if strings.ToLower(u.Username) != want {
@@ -148,7 +148,7 @@ func (a *App) accountRoutes(api *http.ServeMux) {
 
 // afterLogout pasa a la siguiente cuenta abierta, si hay. Devuelve su usuario.
 func (a *App) afterLogout(w http.ResponseWriter, r *http.Request, all bool) string {
-	toks, users := a.liveOthers(r, requestToken(r), 0)
+	toks, users := a.liveOthers(r, a.requestToken(r), 0)
 	if all {
 		for _, t := range toks {
 			h := sha256hex(t)

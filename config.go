@@ -24,6 +24,10 @@ type Config struct {
 	VapidContact  string
 	Timezone      string
 	SessionDays   int
+	// Páginas en otro dominio (por ejemplo GitHub Pages) que pueden usar la API.
+	AllowedOrigins []string
+	// "quick": abre un túnel https gratis de Cloudflare (trycloudflare.com). "off": no.
+	Tunnel string
 }
 
 var envLine = regexp.MustCompile(`^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$`)
@@ -64,6 +68,7 @@ func envBool(k string, d bool) bool {
 
 func LoadConfig() Config {
 	loadDotEnv(".env")
+	loadDotEnv("deploy.env") // lo escribe el workflow de GitHub (Pages y túnel)
 	if exe, err := os.Executable(); err == nil {
 		loadDotEnv(filepath.Join(filepath.Dir(exe), ".env"))
 	}
@@ -75,17 +80,30 @@ func LoadConfig() Config {
 	dataDir, _ := filepath.Abs(envOr("DATA_DIR", "data"))
 	return Config{
 		// Pterodactyl entrega el puerto asignado en SERVER_PORT.
-		Port:          envOr("SERVER_PORT", envOr("PORT", "3000")),
-		Host:          envOr("HOST", "0.0.0.0"),
-		DataDir:       dataDir,
-		AppName:       envOr("APP_NAME", "Mis cuentas"),
-		PublicURL:     public,
-		TrustProxy:    envBool("TRUST_PROXY", false),
-		SecureCookies: envBool("SECURE_COOKIES", strings.HasPrefix(public, "https://")),
-		AdminUser:     envOr("ADMIN_USER", "admin"),
-		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
-		VapidContact:  envOr("VAPID_CONTACT", "mailto:admin@example.com"),
-		Timezone:      envOr("TZ_DEFAULT", "America/Bogota"),
-		SessionDays:   days,
+		Port:           envOr("SERVER_PORT", envOr("PORT", "3000")),
+		Host:           envOr("HOST", "0.0.0.0"),
+		DataDir:        dataDir,
+		AppName:        envOr("APP_NAME", "Mis cuentas"),
+		PublicURL:      public,
+		TrustProxy:     envBool("TRUST_PROXY", false),
+		SecureCookies:  envBool("SECURE_COOKIES", strings.HasPrefix(public, "https://")),
+		AdminUser:      envOr("ADMIN_USER", "admin"),
+		AdminPassword:  os.Getenv("ADMIN_PASSWORD"),
+		VapidContact:   envOr("VAPID_CONTACT", "mailto:admin@example.com"),
+		Timezone:       envOr("TZ_DEFAULT", "America/Bogota"),
+		SessionDays:    days,
+		AllowedOrigins: splitOrigins(os.Getenv("ALLOWED_ORIGINS")),
+		Tunnel:         strings.ToLower(envOr("TUNNEL", "off")),
 	}
+}
+
+func splitOrigins(v string) []string {
+	var out []string
+	for _, o := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' }) {
+		o = strings.TrimRight(strings.TrimSpace(o), "/")
+		if strings.HasPrefix(o, "https://") || strings.HasPrefix(o, "http://localhost") {
+			out = append(out, o)
+		}
+	}
+	return out
 }

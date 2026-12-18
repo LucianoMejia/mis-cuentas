@@ -204,10 +204,16 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.limiter.Clear(userKey)
-	a.keepPreviousOnLogin(w, r, u.ID)
-	a.createSession(w, r, u.ID)
+	out := map[string]any{"usuario": publicUser(u)}
+	if o := r.Header.Get("Origin"); o != "" && a.originAllowed(o) {
+		// Página en otro dominio (GitHub Pages): ella guarda la sesión y la manda en Authorization.
+		out["token"] = a.createSession(w, r, u.ID)
+	} else {
+		a.keepPreviousOnLogin(w, r, u.ID)
+		a.createSession(w, r, u.ID)
+	}
 	a.logEvent(u.ID, "login_ok", r, "")
-	writeJSON(w, 200, map[string]any{"usuario": publicUser(u)})
+	writeJSON(w, 200, out)
 }
 
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {

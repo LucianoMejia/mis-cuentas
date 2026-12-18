@@ -74,4 +74,9 @@ jobs:
           PTERO_URL: ${{ vars.PTERO_URL || secrets.PTERO_URL }}
           PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
           PTERO_SERVER: ${{ vars.PTERO_SERVER_ID || secrets.PTERO_SERVER_ID }}
-        run: deploy/pterodactyl.sh "dist/mis-cuentas-linux-${{ vars.PTERO_ARCH || 'amd64' }}"
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          # GitHub Pages usa la API por un túnel https gratis de Cloudflare que abre el propio servidor.
+          origin="${{ vars.PAGES_ORIGIN }}"; [ -z "$origin" ] && origin="https://${OWNER,,}.github.io"
+          export DEPLOY_ENV="$(printf 'ALLOWED_ORIGINS=%s\nTUNNEL=%s' "$origin" "${{ vars.TUNNEL || 'quick' }}")"
+          deploy/pterodactyl.sh "dist/mis-cuentas-linux-${{ vars.PTERO_ARCH || 'amd64' }}"

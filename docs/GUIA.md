@@ -101,6 +101,24 @@ Prueba rápida desde tu red: abre `http://IP:8080`. Debe aparecer la pantalla de
 
 ## 5. Dirección https gratis
 
+### Recomendado: GitHub Pages + túnel automático (sin dominio, sin cuentas extra)
+
+Ya viene listo. En cada despliegue, el workflow deja en el servidor un archivo `deploy.env` con:
+
+```
+ALLOWED_ORIGINS=https://<tu-usuario>.github.io
+TUNNEL=quick
+```
+
+Con eso el monolito descarga `cloudflared`, abre un túnel https gratis (`https://xxxx.trycloudflare.com`) y lo muestra en la consola («Dirección https pública de la API»). El workflow **Página en GitHub Pages** lee esa dirección y publica la página en `https://<tu-usuario>.github.io/mis-cuentas/`.
+
+- La dirección del túnel cambia cuando el servidor se reinicia. Cada 10 minutos GitHub la revisa y, si cambió, vuelve a publicar la página sola (puedes forzarlo en Actions → Página en GitHub Pages → Run workflow).
+- Desde Pages la sesión viaja en la cabecera `Authorization` y solo se acepta desde la dirección de `ALLOWED_ORIGINS`.
+- Para apagarlo: variable de repositorio `TUNNEL=off`. Para usar tu propio dominio https en lugar del túnel: variable `API_URL=https://api.tudominio.com`.
+- En la consola del panel, `tunel` muestra la dirección actual.
+
+Si prefieres no usar Pages, estas son las otras opciones:
+
 Sin https la app funciona, pero el navegador **no permite** notificaciones, instalarla como app ni usar el micrófono. Elige **una** opción:
 
 | | A. Tailscale Funnel | B. Dominio gratis + Cloudflare Tunnel | C. DuckDNS + Nginx Proxy Manager |

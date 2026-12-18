@@ -36,16 +36,33 @@ const when = (ts) => new Date(ts).toLocaleString('es-CO', { day: 'numeric', mont
 const S = { cred: { creditos: [], pagos: [] }, me: null, aj: {}, items: [], type: 'g', cat: null, tab: 'inicio', locked: false, view: (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })(), seg: null, pushKey: null };
 
 /* ================= API ================= */
-// La página y la API viven en el mismo servidor: la sesión va en una cookie HttpOnly que el código no puede leer.
+// En el panel, la página y la API viven en el mismo servidor: la sesión va en una cookie HttpOnly.
+// En GitHub Pages la API está en otro dominio (config.json dice cuál) y la sesión va en Authorization.
+const BASE = new URL('.', (document.querySelector('script[src*="app.js"]') || {}).src || location.href).pathname;
+const CFG = { api: '' };
+const remote = () => !!CFG.api;
+const TOK = {
+  read() { try { const v = JSON.parse(localStorage.getItem('mc_tokens') || '{}'); return { a: v.a || '', o: Array.isArray(v.o) ? v.o : [] }; } catch { return { a: '', o: [] }; } },
+  write(v) { try { localStorage.setItem('mc_tokens', JSON.stringify(v)); } catch {} },
+  active() { return this.read().a; },
+};
+async function loadConfig() {
+  try {
+    const r = await fetch(BASE + 'config.json?t=' + Date.now(), { cache: 'no-store' });
+    if (r.ok) { const c = await r.json(); CFG.api = String(c.api || '').replace(/\/+$/, ''); }
+  } catch {}
+}
 class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
-async function apiFetch(method, url, body) {
+async function apiFetch(method, url, body, token) {
   const headers = { 'X-MC': '1' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const tk = token || (remote() ? TOK.active() : '');
+  if (tk) headers.Authorization = 'Bearer ' + tk;
   try {
-    return await fetch('/api' + url, { method, credentials: 'same-origin', headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+    return await fetch(CFG.api + '/api' + url, { method, credentials: remote() ? 'omit' : 'same-origin', headers, body: body !== undefined ? JSON.stringify(body) : undefined });
   } catch {
-    setSync('off', 'Sin conexión');
-    throw new ApiError('No hay conexión con el servidor.', 0);
+    setSync('off', remote() ? 'Sin conexión con el servidor' : 'Sin conexión');
+    throw new ApiError(remote() ? 'No hay conexión con el servidor. Si se reinició hace poco, espera unos minutos y recarga.' : 'No hay conexión con el servidor.', 0);
   }
 }
 async function api(method, url, body) {
@@ -83,8 +100,13 @@ $('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('lgBtn').disabled = true; $('lgErr').textContent = '';
   try {
-    await api('POST', '/auth/login', { usuario: $('lgUser').value.trim(), clave: $('lgPass').value });
+    const res = await api('POST', '/auth/login', { usuario: $('lgUser').value.trim(), clave: $('lgPass').value });
     $('lgPass').value = '';
+    if (remote() && res.token) {
+      const t = TOK.read();
+      if (addingAccount && t.a) t.o = [t.a, ...t.o.filter((x) => x !== t.a)].slice(0, 4);
+      t.a = res.token; TOK.write(t);
+    }
     if (addingAccount) { location.reload(); return; }
     await boot(true);
   } catch (err) { $('lgErr').textContent = err.message; }
@@ -674,22 +696,45 @@ async function logout(all) {
     : others.length ? 'Se cierra @' + S.me.usuario + ' y pasas a @' + others[0].usuario + '.'
     : 'Tendrás que volver a entrar con tu usuario y contraseña en este dispositivo.';
   if (!(await dialog({ title: all ? 'Cerrar todas las cuentas' : 'Cerrar sesión', text, ok: all ? 'Cerrar todas' : 'Cerrar sesión', danger: true }))) return;
-  const r = await api('POST', '/auth/logout' + (all ? '?todas=1' : '')).catch(() => ({}));
+  let r = await api('POST', '/auth/logout' + (all ? '?todas=1' : '')).catch(() => ({}));
   try { sessionStorage.clear(); } catch {}
+  if (remote()) {
+    const t = TOK.read();
+    if (all) { await Promise.all(t.o.map((x) => apiFetch('POST', '/auth/logout', undefined, x).catch(() => {}))); TOK.write({ a: '', o: [] }); r = {}; }
+    else { const nx = others[0]; const i = nx ? nx._i : -1; t.a = i >= 0 ? t.o[i] : ''; if (i >= 0) t.o.splice(i, 1); TOK.write(t); r = { siguiente: nx ? nx.usuario : '' }; }
+  }
   if (r && r.siguiente) { try { sessionStorage.setItem('mc_toast', 'Ahora estás en @' + r.siguiente); } catch {} location.reload(); return; }
   showLogin('Cerraste sesión.');
 }
 async function switchTo(usuario) {
   closeUser();
   try {
-    await api('POST', '/cuentas/cambiar', { usuario });
+    if (remote()) {
+      const t = TOK.read(), c = ACCTS.find((x) => !x.activa && x.usuario === usuario);
+      if (!c) throw new ApiError('Esa cuenta ya no está abierta en este dispositivo.', 404);
+      const tk = t.o[c._i]; t.o.splice(c._i, 1); t.o.unshift(t.a); t.a = tk; TOK.write(t);
+    } else await api('POST', '/cuentas/cambiar', { usuario });
     try { sessionStorage.setItem('mc_toast', 'Ahora estás en @' + usuario); } catch {}
     location.reload();
   } catch (e) { toast(e.message); loadAccounts(); }
 }
 function initials(n) { return String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase() || '·'; }
 async function loadAccounts() {
-  try { ACCTS = (await api('GET', '/cuentas')).cuentas || []; } catch { ACCTS = []; }
+  if (remote()) {
+    const t = TOK.read(), list = [{ usuario: S.me?.usuario, nombre: S.me?.nombre, activa: true }], keep = [];
+    for (const tk of t.o) {
+      try {
+        const r = await apiFetch('GET', '/me', undefined, tk);
+        if (!r.ok) continue;
+        const u = (await r.json()).usuario;
+        if (u.usuario === S.me?.usuario || list.some((x) => x.usuario === u.usuario)) continue;
+        keep.push(tk); list.push({ usuario: u.usuario, nombre: u.nombre, activa: false, _i: keep.length - 1 });
+      } catch {}
+    }
+    t.o = keep; TOK.write(t); ACCTS = list;
+  } else {
+    try { ACCTS = (await api('GET', '/cuentas')).cuentas || []; } catch { ACCTS = []; }
+  }
   const box = $('upAccts'); box.textContent = '';
   const others = ACCTS.filter((c) => !c.activa);
   if (others.length) {
@@ -1006,7 +1051,7 @@ const RED_ICONS = {
   instagram: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg>',
   web: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
 };
-fetch('/autor.json').then((r) => r.json()).then((a) => {
+fetch(BASE + 'autor.json').then((r) => r.json()).then((a) => {
   $('autorNombre').textContent = a.nombre || '';
   $('autorRol').textContent = a.rol || '';
   const av = $('autorIni');
@@ -1028,7 +1073,7 @@ fetch('/autor.json').then((r) => r.json()).then((a) => {
 }).catch(() => {});
 
 /* ================= versión ================= */
-fetch('/salud').then((r) => r.json()).then((d) => {
+const loadVersion = () => fetch(CFG.api + '/salud').then((r) => r.json()).then((d) => {
   const c = String(d.commit || '').slice(0, 7);
   $('appVer').textContent = 'Versión ' + d.version;
   $('lgVer').textContent = 'Versión ' + d.version + (c ? ' · ' + c : '');
@@ -1044,10 +1089,10 @@ fetch('/salud').then((r) => r.json()).then((d) => {
 /* ================= arranque ================= */
 drawChips(); dots();
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE }).catch(() => {});
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'refresh') loadItems(); });
 }
 addEventListener('online', () => { if (S.me) loadItems(); });
 addEventListener('offline', () => setSync('off', 'Sin conexión'));
-boot(false);
+loadConfig().then(() => { loadVersion(); boot(false); });
 })();

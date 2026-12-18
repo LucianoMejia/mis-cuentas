@@ -40,6 +40,14 @@ url="$(api GET /files/upload | jq -r '.attributes.url // .url')"
 echo "Subiendo el ejecutable…"
 curl -fsS -X POST "$url&directory=%2F" -F "files=@mis-cuentas.new" > /dev/null
 
+# Ajustes que maneja el despliegue (GitHub Pages y túnel https). El .env propio del servidor no se toca.
+if [ -n "${DEPLOY_ENV:-}" ]; then
+	printf '%s\n' "$DEPLOY_ENV" > deploy.env
+	url="$(api GET /files/upload | jq -r '.attributes.url // .url')"
+	curl -fsS -X POST "$url&directory=%2F" -F "files=@deploy.env" > /dev/null
+	echo "Ajustes de despliegue actualizados (deploy.env)"
+fi
+
 echo "Reiniciando…"
 power restart
 WAIT="${PTERO_WAIT:-120}"

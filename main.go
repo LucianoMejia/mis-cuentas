@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // zonas horarias incluidas: funciona aunque el contenedor no las traiga
@@ -47,6 +48,7 @@ type App struct {
 	store   *Store
 	push    *Pusher
 	limiter *Limiter
+	tunnel  *Tunnel
 }
 
 func logf(format string, v ...any) { log.Printf("[Mis cuentas] "+format, v...) }
@@ -60,7 +62,7 @@ func NewApp(cfg Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{cfg: cfg, store: st, push: p, limiter: NewLimiter()}, nil
+	return &App{cfg: cfg, store: st, push: p, limiter: NewLimiter(), tunnel: &Tunnel{}}, nil
 }
 
 func (a *App) Handler() http.Handler {
@@ -70,7 +72,7 @@ func (a *App) Handler() http.Handler {
 	})
 	a.routes(mux)
 	mux.Handle("/", a.webHandler())
-	return a.securityHeaders(mux)
+	return a.securityHeaders(a.cors(mux))
 }
 
 // ensureAdmin crea el primer administrador si no hay cuentas.
@@ -128,6 +130,7 @@ func main() {
 	app.store.StartFlusher(stop)
 	app.startScheduler(stop)
 	app.startConsole(os.Stdin, os.Stdout)
+	tctx, tcancel := context.WithCancel(context.Background())
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Host, cfg.Port),
@@ -149,10 +152,14 @@ func main() {
 			extra = " · " + cfg.PublicURL
 		}
 		logf("Versión %s lista en el puerto %s%s", versionLine(), cfg.Port, extra)
-		if cfg.PublicURL == "" {
+		if cfg.PublicURL == "" && cfg.Tunnel != "quick" {
 			logf("Consejo: define PUBLIC_URL con tu dominio https para activar notificaciones e instalación en celular.")
 		}
 		logf("Escribe «ayuda» en esta consola para ver los comandos de administración.")
+		app.startTunnel(tctx)
+		if len(cfg.AllowedOrigins) > 0 {
+			logf("Páginas permitidas para usar la API: %s", strings.Join(cfg.AllowedOrigins, ", "))
+		}
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logf("Error del servidor: %v", err)
 			os.Exit(1)
@@ -163,6 +170,7 @@ func main() {
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	<-sig
 	logf("Apagando…")
+	tcancel()
 	close(stop)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

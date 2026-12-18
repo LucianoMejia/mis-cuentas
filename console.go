@@ -42,6 +42,14 @@ func (a *App) runCommand(line string, out io.Writer) {
 		fmt.Fprint(out, consoleHelp)
 	case "version", "versión":
 		p("Mis cuentas %s", versionLine())
+	case "tunel", "túnel":
+		if u := a.tunnel.URL(); u != "" {
+			p("Túnel https activo: %s", u)
+		} else if a.cfg.Tunnel == "quick" {
+			p("El túnel https se está conectando…")
+		} else {
+			p("El túnel https está apagado (TUNNEL=quick en el archivo .env para encenderlo).")
+		}
 	case "usuarios":
 		for _, u := range a.store.ListUsers() {
 			extra := ""

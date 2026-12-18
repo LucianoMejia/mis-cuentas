@@ -6,7 +6,8 @@ Es un **monolito en Go**: **un solo servidor en Pterodactyl** sirve la página y
 
 - Solo el administrador crea cuentas (no hay registro público).
 - Cada persona ve únicamente sus propios movimientos.
-- El repositorio puede seguir privado: Pterodactyl lo descarga con un token de solo lectura.
+- **Página pública en GitHub Pages** (`https://lucianomejia.github.io/mis-cuentas/`) y **monolito en el panel**: el servidor abre solo un túnel https gratis de Cloudflare (sin cuenta ni dominio) y la página lo usa. Tus datos siguen en el panel y piden usuario y contraseña.
+- También se puede entrar directo al panel (`http://IP:puerto`), aunque sin https no hay micrófono, notificaciones ni instalación.
 
 > **¿Primera vez?** Sigue la [guía paso a paso](docs/GUIA.md): Pterodactyl, dominio gratis con https, despliegue automático y app en el celular.
 

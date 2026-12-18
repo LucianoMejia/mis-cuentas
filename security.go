@@ -109,7 +109,7 @@ func uuid4() string {
 /* ---------- datos del cliente ---------- */
 
 func (a *App) clientIP(r *http.Request) string {
-	if a.cfg.TrustProxy {
+	if a.cfg.TrustProxy || (a.cfg.Tunnel == "quick" && isLoopback(r.RemoteAddr)) {
 		if v := r.Header.Get("CF-Connecting-IP"); v != "" {
 			return trimIP(v)
 		}
@@ -125,6 +125,15 @@ func (a *App) clientIP(r *http.Request) string {
 		host = r.RemoteAddr
 	}
 	return trimIP(host)
+}
+
+func isLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func trimIP(s string) string {
@@ -264,23 +273,64 @@ func (a *App) setCookie(w http.ResponseWriter, value string, maxAge int) {
 	http.SetCookie(w, c)
 }
 
-func (a *App) createSession(w http.ResponseWriter, r *http.Request, uid int64) {
+func (a *App) createSession(w http.ResponseWriter, r *http.Request, uid int64) string {
 	token := randomToken(32)
 	now := nowMs()
 	a.store.CreateSession(Session{UserID: uid, TokenHash: sha256hex(token), Creado: now, Visto: now, IP: a.clientIP(r), Dispositivo: deviceName(r)})
 	a.setCookie(w, token, a.cfg.SessionDays*86400)
+	return token
 }
 
 // La sesión solo viaja en la cookie HttpOnly: la página y la API viven en el mismo servidor.
-func requestToken(r *http.Request) string {
+func (a *App) requestToken(r *http.Request) string {
+	// Desde GitHub Pages la sesión viaja en la cabecera Authorization (otro dominio no puede usar la cookie).
+	// Solo se acepta si hay páginas permitidas configuradas.
+	if h := r.Header.Get("Authorization"); len(a.cfg.AllowedOrigins) > 0 && strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return cookieToken(r)
+}
+
+func cookieToken(r *http.Request) string {
 	if c, err := r.Cookie(cookieName); err == nil {
 		return c.Value
 	}
 	return ""
 }
 
+func (a *App) originAllowed(origin string) bool {
+	for _, o := range a.cfg.AllowedOrigins {
+		if o == origin {
+			return true
+		}
+	}
+	return false
+}
+
+// cors deja que las páginas permitidas (GitHub Pages) usen la API. Sin cookies: solo la cabecera Authorization.
+func (a *App) cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && a.originAllowed(origin) {
+			h := w.Header()
+			h.Set("Access-Control-Allow-Origin", origin)
+			h.Add("Vary", "Origin")
+			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-MC")
+			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
+			h.Set("Access-Control-Expose-Headers", "Content-Disposition")
+			h.Set("Access-Control-Max-Age", "600")
+			h.Set("Cross-Origin-Resource-Policy", "cross-origin")
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (a *App) authFromRequest(r *http.Request) (*Auth, bool) {
-	tok := requestToken(r)
+	tok := a.requestToken(r)
 	if tok == "" || len(tok) > 100 {
 		return nil, false
 	}
@@ -302,7 +352,7 @@ func (a *App) authFromRequest(r *http.Request) (*Auth, bool) {
 }
 
 func (a *App) destroySession(w http.ResponseWriter, r *http.Request) {
-	if tok := requestToken(r); tok != "" {
+	if tok := a.requestToken(r); tok != "" {
 		h := sha256hex(tok)
 		a.store.DeleteSessions(func(x *Session) bool { return x.TokenHash == h })
 	}
@@ -350,7 +400,7 @@ func (a *App) csrf(next http.Handler) http.Handler {
 			if host == "" || !a.cfg.TrustProxy {
 				host = r.Host
 			}
-			ok := err == nil && ou.Host == host
+			ok := err == nil && (ou.Host == host || a.originAllowed(origin))
 			if !ok && a.cfg.PublicURL != "" {
 				if pu, e := url.Parse(a.cfg.PublicURL); e == nil && err == nil && pu.Scheme+"://"+pu.Host == ou.Scheme+"://"+ou.Host {
 					ok = true

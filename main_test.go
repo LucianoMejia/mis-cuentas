@@ -594,3 +594,48 @@ func TestSwitchAccounts(t *testing.T) {
 		t.Fatal("lista sin sesión", s)
 	}
 }
+
+func TestPagesMode(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{DataDir: dir, AdminUser: "admin", AdminPassword: "ClaveAdmin2026", Timezone: "America/Bogota", SessionDays: 30, VapidContact: "mailto:t@t.co", AppName: "Mis cuentas", AllowedOrigins: []string{"https://lucianomejia.github.io"}}
+	app, err := NewApp(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.ensureAdmin()
+	srv := httptest.NewServer(app.Handler())
+	defer srv.Close()
+	pages := "https://lucianomejia.github.io"
+	// Preflight permitido para Pages y negado para otros.
+	req, _ := http.NewRequest("OPTIONS", srv.URL+"/api/auth/login", nil)
+	req.Header.Set("Origin", pages)
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	res, _ := http.DefaultClient.Do(req)
+	if res.StatusCode != 204 || res.Header.Get("Access-Control-Allow-Origin") != pages {
+		t.Fatal("preflight de Pages", res.StatusCode, res.Header)
+	}
+	req.Header.Set("Origin", "https://malo.example")
+	res, _ = http.DefaultClient.Do(req)
+	if res.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("otro sitio no debe tener permiso")
+	}
+	plain := &client{t: t, base: srv.URL, hc: &http.Client{}}
+	s, body, _, _ := plain.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"}, "Origin", pages)
+	tok, _ := body["token"].(string)
+	if s != 200 || len(tok) < 20 {
+		t.Fatal("login desde Pages debe devolver token", s, body)
+	}
+	s, _, _, _ = plain.do("GET", "/api/me", nil, "Authorization", "Bearer "+tok, "Origin", pages)
+	expect(t, s, 200, "token por cabecera desde Pages")
+	s, _, _, _ = plain.do("POST", "/api/movimientos", map[string]any{"tipo": "g", "monto": 1000, "categoria": "Comida", "fecha": "2026-12-18"}, "Authorization", "Bearer "+tok, "Origin", "https://malo.example")
+	expect(t, s, 403, "otro origen no puede escribir")
+	s, _, _, _ = plain.do("POST", "/api/auth/logout", nil, "Authorization", "Bearer "+tok, "Origin", pages)
+	expect(t, s, 200, "salir")
+	s, _, _, _ = plain.do("GET", "/api/me", nil, "Authorization", "Bearer "+tok, "Origin", pages)
+	expect(t, s, 401, "token cerrado")
+	// Desde otro sitio el login no entrega token.
+	_, body, _, _ = plain.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+	if body["token"] != nil {
+		t.Fatal("sin origen permitido no hay token")
+	}
+}

@@ -9,3 +9,4 @@ data/
 *.exe
 
 .DS_Store
+_site/
