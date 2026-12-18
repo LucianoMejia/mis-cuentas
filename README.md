@@ -8,6 +8,15 @@ Es un **monolito en Go** que se compila en **un solo ejecutable** con la app web
 - Cada persona ve únicamente sus propios movimientos.
 - Sin base de datos aparte: los datos se guardan en archivos dentro de `data/`, con escritura atómica.
 
+Se puede montar de dos formas:
+
+| Modo | Página | Servidor (API y datos) |
+|---|---|---|
+| **Separado** (recomendado) | GitHub Pages | Pterodactyl |
+| Todo en uno | Pterodactyl | Pterodactyl |
+
+En el modo separado la sesión viaja como token (`Authorization: Bearer`) y el servidor solo acepta la página que pongas en `ALLOWED_ORIGINS`. En el modo todo en uno se usa una cookie `HttpOnly`.
+
 > **¿Primera vez?** Sigue la [guía paso a paso para montarlo todo](docs/GUIA.md): Pterodactyl, dominio https, despliegue automático y app en el celular.
 
 ## Qué incluye
@@ -165,11 +174,16 @@ go build -o mis-cuentas .
 | `web.go` | Sirve la app web incluida en el ejecutable |
 | `public/` | App web instalable: HTML, CSS, JS, service worker e íconos |
 | `pterodactyl/` | Egg para importar en el panel |
+| `scripts/build-pages.sh` | Arma la página para GitHub Pages con la dirección de la API |
+| `.github/workflows/pages.yml` | Publica la página en GitHub Pages |
+| `.github/workflows/deploy.yml` | Prueba, compila y despliega el servidor en Pterodactyl |
 
 ## Cómo está protegida
 
 - Contraseñas y PIN guardados con **PBKDF2-SHA256** (600.000 iteraciones) y sal aleatoria, nunca en texto plano.
-- Sesión en cookie `HttpOnly`, `SameSite=Strict` y `Secure` (con https). El token se guarda solo como hash.
+- Sesión en cookie `HttpOnly`, `SameSite=Strict` y `Secure` (todo en uno) o token en cabecera `Authorization` (página en GitHub Pages). En el servidor el token se guarda solo como hash.
+- CORS cerrado: solo la página de `ALLOWED_ORIGINS` puede llamar a la API; nunca se aceptan cookies entre sitios.
+- En GitHub Pages la página lleva su propia política de seguridad (CSP) que solo permite hablar con tu API.
 - Protección CSRF: cabecera propia obligatoria y verificación de origen.
 - Límite de intentos: 5 por usuario y 20 por IP cada 15 minutos. Cinco PIN fallidos cierran la sesión y obligan a usar la contraseña.
 - Cabeceras estrictas: CSP sin scripts externos, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer` y HSTS con https.

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // zonas horarias incluidas: funciona aunque el contenedor no las traiga
@@ -126,6 +127,9 @@ func main() {
 			extra = " · " + cfg.PublicURL
 		}
 		logf("Versión %s lista en el puerto %s%s", version, cfg.Port, extra)
+		if len(cfg.AllowedOrigins) > 0 {
+			logf("Página web permitida en: %s", strings.Join(cfg.AllowedOrigins, ", "))
+		}
 		if cfg.PublicURL == "" {
 			logf("Consejo: define PUBLIC_URL con tu dominio https para activar notificaciones e instalación en celular.")
 		}

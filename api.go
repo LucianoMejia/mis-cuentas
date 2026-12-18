@@ -159,7 +159,7 @@ func (a *App) routes(mux *http.ServeMux) {
 				jsonErr(w, http.StatusInternalServerError, "Error interno.")
 			}
 		}()
-		a.csrf(api).ServeHTTP(w, r)
+		a.cors(a.csrf(api)).ServeHTTP(w, r)
 	}))
 }
 
@@ -201,9 +201,15 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.limiter.Clear(userKey)
-	a.createSession(w, r, u.ID)
+	// modo "token": la página está en otro dominio y guarda el token ella misma.
+	tokenMode := bStr(b, "modo") == "token"
+	tok := a.createSession(w, r, u.ID, !tokenMode)
 	a.logEvent(u.ID, "login_ok", r, "")
-	writeJSON(w, 200, map[string]any{"usuario": publicUser(u)})
+	out := map[string]any{"usuario": publicUser(u)}
+	if tokenMode {
+		out["token"] = tok
+	}
+	writeJSON(w, 200, out)
 }
 
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {

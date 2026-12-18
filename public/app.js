@@ -36,17 +36,29 @@ const when = (ts) => new Date(ts).toLocaleString('es-CO', { day: 'numeric', mont
 const S = { me: null, aj: {}, items: [], type: 'g', cat: null, tab: 'inicio', locked: false, view: (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })(), seg: null, pushKey: null };
 
 /* ================= API ================= */
+// Si la página está en otro dominio (GitHub Pages), MC_API trae la dirección del servidor y la sesión
+// viaja como token en la cabecera Authorization. Si la sirve el mismo servidor, se usa una cookie HttpOnly.
+const API = String(window.MC_API || '').replace(/\/$/, '');
+const TOKEN_MODE = !!API;
+const TK = 'mc_token';
+const getToken = () => { try { return localStorage.getItem(TK) || ''; } catch { return ''; } };
+const setToken = (t) => { try { t ? localStorage.setItem(TK, t) : localStorage.removeItem(TK); } catch {} };
 class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
-async function api(method, url, body) {
-  let r;
+async function apiFetch(method, url, body) {
+  const headers = { 'X-MC': '1' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (TOKEN_MODE && getToken()) headers.Authorization = 'Bearer ' + getToken();
   try {
-    r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'X-MC': '1', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
+    return await fetch(API + '/api' + url, { method, credentials: TOKEN_MODE ? 'omit' : 'same-origin', headers, body: body !== undefined ? JSON.stringify(body) : undefined });
   } catch {
     setSync('off', 'Sin conexión');
     throw new ApiError('No hay conexión con el servidor.', 0);
   }
+}
+async function api(method, url, body) {
+  const r = await apiFetch(method, url, body);
   let data = null; try { data = await r.json(); } catch {}
-  if (r.status === 401 && !url.startsWith('/auth/') && !url.startsWith('/me/clave') && !(url === '/pin' && method === 'DELETE')) { showLogin(data?.error); throw new ApiError(data?.error || 'Inicia sesión.', 401); }
+  if (r.status === 401 && !url.startsWith('/auth/') && !url.startsWith('/me/clave') && !(url === '/pin' && method === 'DELETE')) { setToken(''); showLogin(data?.error); throw new ApiError(data?.error || 'Inicia sesión.', 401); }
   if (!r.ok) throw new ApiError(data?.error || 'Algo salió mal.', r.status);
   setSync('ok', 'Conectado');
   return data;
@@ -64,7 +76,8 @@ $('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('lgBtn').disabled = true; $('lgErr').textContent = '';
   try {
-    await api('POST', '/auth/login', { usuario: $('lgUser').value.trim(), clave: $('lgPass').value });
+    const r = await api('POST', '/auth/login', { usuario: $('lgUser').value.trim(), clave: $('lgPass').value, ...(TOKEN_MODE ? { modo: 'token' } : {}) });
+    if (TOKEN_MODE) setToken(r.token);
     $('lgPass').value = '';
     await boot(true);
   } catch (err) { $('lgErr').textContent = err.message; }
@@ -82,6 +95,7 @@ $('mcForm').addEventListener('submit', async (e) => {
 
 async function boot(fresh) {
   let me;
+  if (TOKEN_MODE && !getToken()) { showLogin(); return; }
   try { me = await api('GET', '/me'); } catch (e) { if (e.status !== 401) { showOnly('login'); $('lgErr').textContent = e.message; } return; }
   S.me = me.usuario; S.aj = me.ajustes; S.pushKey = me.pushKey;
   if (S.me.debeCambiarClave) { showOnly('mustChange'); $('mcUser').value = S.me.usuario; $('mcOld').focus(); return; }
@@ -381,12 +395,23 @@ let bT = null;
 $('budget').addEventListener('input', (e) => { const v = digits(e.target.value); e.target.value = group(v); clearTimeout(bT); bT = setTimeout(() => saveAj({ presupuesto: v }), 700); });
 $('lockMin').onchange = (e) => saveAj({ bloqueo: Number(e.target.value) });
 $('remind').onchange = (e) => saveAj({ recordatorio: Number(e.target.value) });
-$('logoutBtn').onclick = async () => { await api('POST', '/auth/logout').catch(() => {}); showLogin(); };
+$('logoutBtn').onclick = async () => { await api('POST', '/auth/logout').catch(() => {}); setToken(''); showLogin(); };
 $('pwBtn').onclick = () => dialog({
   title: 'Cambiar contraseña', text: 'Usa al menos 10 caracteres con letras y números. Tus otras sesiones se cerrarán.', ok: 'Cambiar',
   fields: [{ id: 'a', label: 'Contraseña actual', type: 'password', autocomplete: 'current-password' }, { id: 'n', label: 'Nueva contraseña', type: 'password', autocomplete: 'new-password' }, { id: 'n2', label: 'Repítela', type: 'password', autocomplete: 'new-password' }],
   submit: async (v) => { if (v.n !== v.n2) return 'Las contraseñas nuevas no coinciden.'; await api('POST', '/me/clave', { actual: v.a, nueva: v.n }); toast('Contraseña cambiada'); },
 });
+
+$('dl').onclick = async () => {
+  try {
+    const r = await apiFetch('GET', '/exportar.csv');
+    if (!r.ok) throw new Error('No se pudo descargar.');
+    const url = URL.createObjectURL(await r.blob());
+    const a = el('a'); a.href = url; a.download = 'mis-cuentas.csv'; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    $('setHint').textContent = 'Archivo listo. Ábrelo con Excel.';
+  } catch (e) { $('setHint').textContent = e.message; }
+};
 
 /* ================= PIN y bloqueo ================= */
 let entry = '', padMode = 'unlock', firstPin = '', busy = false;
@@ -407,7 +432,7 @@ async function padKey(k) {
   if (busy) return;
   if (k === 'x') { entry = entry.slice(0, -1); dots(); return; }
   if (k === 't') {
-    if (padMode === 'unlock') { await api('POST', '/auth/logout').catch(() => {}); showLogin('Entra con tu contraseña.'); }
+    if (padMode === 'unlock') { await api('POST', '/auth/logout').catch(() => {}); setToken(''); showLogin('Entra con tu contraseña.'); }
     else closeLock();
     return;
   }
@@ -593,7 +618,7 @@ async function loadAdmin() {
 /* ================= arranque ================= */
 drawChips(); dots();
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'refresh') loadItems(); });
 }
 addEventListener('online', () => { if (S.me) loadItems(); });

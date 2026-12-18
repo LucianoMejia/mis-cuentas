@@ -90,13 +90,23 @@
             "field_type": "text"
         },
         {
-            "name": "Dirección pública (https)",
-            "description": "Tu dominio con https, por ejemplo https://cuentas.tudominio.com. Necesaria para notificaciones e instalar en celular.",
+            "name": "Dirección pública del servidor (https)",
+            "description": "Dirección https de este servidor, p. ej. https://api.tudominio.com (o https://cuentas.tudominio.com si aquí también vive la página).",
             "env_variable": "PUBLIC_URL",
             "default_value": "",
             "user_viewable": true,
             "user_editable": true,
             "rules": "nullable|url|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "Página web (GitHub Pages)",
+            "description": "Dirección de la página si la publicas en GitHub Pages u otro dominio, p. ej. https://lucianomejia.github.io. Varias separadas por coma. Vacío = la página la sirve este mismo servidor.",
+            "env_variable": "ALLOWED_ORIGINS",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:500",
             "field_type": "text"
         },
         {

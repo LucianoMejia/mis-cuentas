@@ -1,7 +1,9 @@
 'use strict';
 // Service worker: permite instalar la app, abrirla sin conexión y recibir notificaciones.
-const VERSION = 'mc-v1';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const VERSION = 'mc-v2';
+// Rutas relativas: funciona igual en la raíz del servidor o en GitHub Pages (/mis-cuentas/).
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const SHELL_URLS = SHELL.map((p) => new URL(p, self.registration.scope).href);
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -15,16 +17,16 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.startsWith('/api/')) return; // los datos siempre van al servidor
+  if (url.pathname.includes('/api/')) return; // los datos siempre van al servidor
   // Red primero; si no hay conexión, lo guardado.
   e.respondWith(
     fetch(req).then((res) => {
-      if (res.ok && (SHELL.includes(url.pathname) || url.pathname.startsWith('/icons/'))) {
+      if (res.ok && (SHELL_URLS.includes(url.origin + url.pathname) || url.pathname.includes('/icons/'))) {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(req, copy));
       }
       return res;
-    }).catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('/index.html') : Response.error()))),
+    }).catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match(new URL('index.html', self.registration.scope).href) : Response.error()))),
   );
 });
 
@@ -34,17 +36,17 @@ self.addEventListener('push', (e) => {
   e.waitUntil(self.registration.showNotification(data.title || 'Mis cuentas', {
     body: data.body || '',
     tag: data.tag || 'mis-cuentas',
-    icon: '/icons/icon-192.png',
-    badge: '/icons/badge-96.png',
-    data: { url: data.url || '/' },
+    icon: new URL('icons/icon-192.png', self.registration.scope).href,
+    badge: new URL('icons/badge-96.png', self.registration.scope).href,
+    data: { url: self.registration.scope },
   }));
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const target = (e.notification.data && e.notification.data.url) || '/';
+  const target = (e.notification.data && e.notification.data.url) || self.registration.scope;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const c of list) if (new URL(c.url).origin === location.origin) { c.postMessage('refresh'); return c.focus(); }
+    for (const c of list) if (c.url.startsWith(self.registration.scope)) { c.postMessage('refresh'); return c.focus(); }
     return self.clients.openWindow(target);
   }));
 });
