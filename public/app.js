@@ -811,16 +811,56 @@ async function handleSpeech(text) {
   } catch (e) { $('hint').textContent = e.message; }
 }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (SR) {
-  const rec = new SR(); rec.lang = 'es-CO'; rec.interimResults = true; rec.continuous = false;
-  let finalText = '', listening = false;
-  rec.onresult = (e) => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += ' ' + r[0].transcript; else interim += r[0].transcript; } $('hint').textContent = 'Escuchando: ' + (finalText + ' ' + interim).trim(); };
-  rec.onend = () => { listening = false; $('mic').classList.remove('rec'); $('mic').setAttribute('aria-label', 'Dictar por voz'); const t = finalText; finalText = ''; if (t.trim()) handleSpeech(t); };
-  rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') $('hint').textContent = 'El micrófono no está permitido. Puedes seguir escribiendo.'; };
+const VOZ_ERR = {
+  'not-allowed': 'El micrófono está bloqueado para este sitio. Permítelo en el candado de la barra de direcciones.',
+  'service-not-allowed': 'El navegador no permite el dictado en este sitio.',
+  'no-speech': 'No te escuché. Toca el micrófono y habla de nuevo.',
+  'audio-capture': 'No encontré un micrófono en este equipo.',
+  network: 'El dictado necesita internet y no pudo conectarse. Intenta de nuevo.',
+  aborted: 'Dictado cancelado.',
+  'language-not-supported': 'Este navegador no reconoce español para dictado.',
+};
+if (!window.isSecureContext) {
+  // Chrome y Safari solo permiten el micrófono en sitios https: en http el dictado se queda colgado.
+  $('mic').hidden = true;
+  $('voiceNote').textContent = 'El dictado por voz necesita que la app se abra por https (con un dominio). Por ahora puedes escribir normalmente; «Escuchar» sí funciona.';
+} else if (SR) {
+  let rec = null, finalText = '', interimText = '', listening = false, gotSomething = false, watchdog = null, hardStop = null;
+  const reset = () => {
+    listening = false; clearTimeout(watchdog); clearTimeout(hardStop);
+    $('mic').classList.remove('rec'); $('mic').setAttribute('aria-label', 'Dictar por voz');
+  };
+  const finish = () => {
+    if (!listening) return;
+    const t = (finalText || interimText).trim(); finalText = ''; interimText = '';
+    reset();
+    if (t) handleSpeech(t);
+    else if (!gotSomething && !$('hint').dataset.err) $('hint').textContent = VOZ_ERR['no-speech'];
+  };
+  const startRec = () => {
+    rec = new SR(); rec.lang = 'es-CO'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    rec.onaudiostart = () => { $('hint').textContent = 'Escuchando… di, por ejemplo, «gasté 20 mil en almuerzo».'; };
+    rec.onresult = (e) => {
+      gotSomething = true; let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += ' ' + r[0].transcript; else interim += r[0].transcript; }
+      interimText = interim;
+      $('hint').textContent = 'Escuchando: ' + (finalText + ' ' + interim).trim();
+      clearTimeout(watchdog); watchdog = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 800); }, 2500); // 2,5 s de silencio: termina
+    };
+    rec.onerror = (e) => { $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR[e.error] || 'No se pudo usar el dictado (' + e.error + ').'; if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { $('mic').hidden = true; } };
+    rec.onend = finish;
+    delete $('hint').dataset.err; finalText = ''; interimText = ''; gotSomething = false;
+    rec.start();
+    listening = true;
+    $('mic').classList.add('rec'); $('mic').setAttribute('aria-label', 'Detener dictado'); $('hint').textContent = 'Activando el micrófono…';
+    // Si el navegador no responde nada en 7 s, se cancela para que nunca quede colgado.
+    watchdog = setTimeout(() => { if (!gotSomething) { try { rec.abort(); } catch {} $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR['no-speech']; reset(); } }, 7000);
+    hardStop = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 800); }, 15000); // máximo 15 s
+  };
   $('mic').hidden = false;
   $('mic').onclick = () => {
-    if (listening) { rec.stop(); return; }
-    finalText = ''; try { rec.start(); listening = true; $('mic').classList.add('rec'); $('mic').setAttribute('aria-label', 'Detener dictado'); $('hint').textContent = 'Escuchando…'; } catch {}
+    if (listening) { try { rec.stop(); } catch {} setTimeout(finish, 800); return; }
+    try { startRec(); } catch (e) { reset(); $('hint').textContent = 'No se pudo iniciar el dictado. Intenta de nuevo.'; }
   };
 } else {
   $('voiceNote').textContent = 'El dictado por voz funciona en Chrome, Edge y Safari recientes. En este navegador puedes escribir normalmente.';
