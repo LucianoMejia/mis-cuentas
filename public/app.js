@@ -909,15 +909,29 @@ async function loadAdmin() {
 }
 
 /* ================= autor ================= */
+const RED_ICONS = {
+  github: '<svg viewBox="0 0 24 24" class="fill"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.5 0-.24-.01-1.05-.01-1.9-2.78.62-3.37-1.22-3.37-1.22-.46-1.2-1.11-1.53-1.11-1.53-.9-.63.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.56 2.36 1.11 2.93.85.09-.67.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.31.1-2.72 0 0 .84-.28 2.75 1.05a9.3 9.3 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.46.1 2.72.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.79-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .28.18.6.69.5A10.26 10.26 0 0 0 22 12.25C22 6.58 17.52 2 12 2z"/></svg>',
+  linkedin: '<svg viewBox="0 0 24 24" class="fill"><path d="M6.94 8.5H3.56V20.5H6.94V8.5Z"/><path d="M5.25 3.5A1.94 1.94 0 1 0 5.25 7.38 1.94 1.94 0 0 0 5.25 3.5Z"/><path d="M20.5 20.5H17.13v-6.3c0-1.5-.03-3.44-2.1-3.44-2.1 0-2.42 1.64-2.42 3.33v6.41H9.23V8.5h3.24v1.64h.05c.45-.85 1.55-1.75 3.2-1.75 3.42 0 4.06 2.25 4.06 5.18v6.93Z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg>',
+  web: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+};
 fetch('/autor.json').then((r) => r.json()).then((a) => {
   $('autorNombre').textContent = a.nombre || '';
   $('autorRol').textContent = a.rol || '';
-  $('autorIni').textContent = String(a.nombre || '').split(/\s+/).map((x) => x[0] || '').join('').slice(0, 2).toUpperCase();
+  const av = $('autorIni');
+  av.textContent = String(a.nombre || '').split(/\s+/).filter(Boolean).map((x) => x[0]).filter((_, i, arr) => i === 0 || i === arr.length - 2).join('').slice(0, 2).toUpperCase();
+  if (/^https:\/\/avatars\.githubusercontent\.com\//.test(a.foto || '')) {
+    const img = new Image(); img.alt = ''; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+    img.onload = () => { av.textContent = ''; av.append(img); };
+    img.src = a.foto;
+  }
   const box = $('autorRedes'); box.textContent = '';
   for (const r of a.redes || []) {
     if (!/^https:\/\//.test(r.url || '')) continue;
     const l = el('a', 'red'); l.href = r.url; l.target = '_blank'; l.rel = 'noopener';
-    l.append(el('b', null, r.red || ''), el('span', null, r.usuario || r.url.replace(/^https:\/\/(www\.)?/, '')));
+    const ic = el('span', 'ico'); ic.innerHTML = RED_ICONS[String(r.red || '').toLowerCase()] || RED_ICONS.web;
+    const tx = el('span', 'tx'); tx.append(el('b', null, r.red || ''), el('span', null, r.usuario || r.url.replace(/^https:\/\/(www\.)?/, '')));
+    l.append(ic, tx);
     box.append(l);
   }
 }).catch(() => {});
