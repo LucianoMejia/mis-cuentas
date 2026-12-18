@@ -501,8 +501,25 @@ function computeAlerts() {
   if (S.aj.recordatorio >= 0 && now.getHours() >= S.aj.recordatorio && !S.items.some((x) => x.fecha === today())) A.push(['i', 'Hoy no has anotado nada', 'Si gastaste algo, anótalo ahora que lo recuerdas.']);
   return A;
 }
+// Campanita y vibración cuando aparece un aviso nuevo con la app abierta.
+let alertSeen = (() => { try { return new Set(JSON.parse(sessionStorage.getItem('mc_alerts') || '[]')); } catch { return new Set(); } })();
+let mcAudio = null;
+function chime(times = 2) {
+  try {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    mcAudio = window.__mcAudio = window.__mcAudio || new C(); if (mcAudio.state === 'suspended') mcAudio.resume();
+    [880, 1174.66, 1567.98].forEach((f, i) => { for (let r = 0; r < times; r++) {
+      const t = mcAudio.currentTime + r * 1 + i * 0.15, o = mcAudio.createOscillator(), g = mcAudio.createGain();
+      o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+      o.connect(g).connect(mcAudio.destination); o.start(t); o.stop(t + 0.85); } });
+  } catch {}
+  try { navigator.vibrate?.([200, 100, 200, 100, 300]); } catch {}
+}
+addEventListener('pointerdown', () => { try { const C = window.AudioContext || window.webkitAudioContext; if (C) { window.__mcAudio = window.__mcAudio || new C(); if (window.__mcAudio.state === 'suspended') window.__mcAudio.resume(); } } catch {} }, { passive: true });
 function renderAlerts() {
   const A = computeAlerts(), ul = $('alerts'); ul.textContent = '';
+  const fresh = A.filter(([lv, t]) => lv !== 'i' && !alertSeen.has(t));
+  if (fresh.length && S.me && !S.locked) { fresh.forEach(([, t]) => alertSeen.add(t)); try { sessionStorage.setItem('mc_alerts', JSON.stringify([...alertSeen])); } catch {} chime(2); toast(fresh[0][1]); }
   $('badge').hidden = !A.length; $('badge').textContent = A.length;
   if (!A.length) ul.append(el('li', 'empty', 'Todo en orden. Aquí verás avisos de presupuesto, seguridad y recordatorios.'));
   for (const [lv, t, s] of A) { const li = el('li', 'alert'), i = el('i', lv === 'd' ? 'ev-bad' : lv === 'w' ? 'ev-warn' : 'ev-info'), d = el('div', null, t); d.append(el('small', null, s)); li.append(i, d); ul.append(li); }
@@ -960,11 +977,14 @@ function summaryText() {
   return t;
 }
 function speak(text) {
-  if (!('speechSynthesis' in window)) { toast(text); return; }
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text.replace(/\$\s?/g, '').replace(/\./g, '')); u.lang = 'es-CO';
-  const v = speechSynthesis.getVoices().find((x) => /^es/i.test(x.lang)); if (v) u.voice = v;
-  speechSynthesis.speak(u); toast(text);
+  toast(text);
+  try {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/\$\s?/g, '').replace(/\./g, '')); u.lang = 'es-CO';
+    const vs = speechSynthesis.getVoices(), v = vs.find((x) => /^es-(CO|419|MX|US)/i.test(x.lang)) || vs.find((x) => /^es/i.test(x.lang)); if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch {}
 }
 $('sayBtn').onclick = () => speak(summaryText());
 // «… nota para el cumpleaños de Ana» → solo lo que va después de «nota» queda como nota.
@@ -995,6 +1015,30 @@ async function handleSpeech(text) {
     toast((tipo === 'g' ? 'Gasto' : 'Ingreso') + ' de ' + money(monto) + ' en ' + categoria, async () => { await api('DELETE', '/movimientos/' + m.id).catch(() => {}); S.items = S.items.filter((x) => x.id !== m.id); renderAll(); });
   } catch (e) { $('hint').textContent = e.message; }
 }
+// Limpia lo que devuelve el dictado: muletillas, signos y números dichos con palabras.
+const NUMWORDS = { cero: 0, uno: 1, una: 1, un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veintiuno: 21, veintiun: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50 };
+function cleanSpeech(t) {
+  let s = String(t).replace(/[¡!]/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^(?:eh+|em+|este|bueno|ok|oye|okey|a ver|mira)[,\s]+/i, '');
+  // «a las ocho y media», «a las tres de la tarde», «el veinticinco de diciembre», «en veinte minutos»
+  const plainW = (w) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // «cuarenta y cinco» → «45»
+  s = s.replace(/\b(treinta|cuarenta|cincuenta)\s+y\s+(uno|una|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b/gi, (m, a, b) => String(NUMWORDS[plainW(a)] + NUMWORDS[plainW(b)]));
+  s = s.replace(/\b(a las?|las|el|en|dentro de|para las?|de)\s+(\d{1,2})\s+y\s+(\d{1,2})\b/gi, (m, pre, a, b) => pre + ' ' + a + ':' + b.padStart(2, '0'));
+  s = s.replace(/\b(a las?|las|el|en|dentro de|para las?|de)\s+([a-záéíóúñ]+)(?:\s+y\s+([a-záéíóúñ]+))?\b/gi, (m, pre, w1, w2) => {
+    const a = NUMWORDS[plainW(w1)]; if (a == null || (a === 1 && /^(en|de|el)$/i.test(pre))) return m;
+    const b = w2 != null ? NUMWORDS[plainW(w2)] : null;
+    if (w2 != null && b == null) return pre + ' ' + a + ' y ' + w2; // «a las ocho y media»
+    return pre + ' ' + (b != null && a >= 20 && b < 10 ? a + b : a) + (b != null && !(a >= 20 && b < 10) ? ' y ' + b : '');
+  });
+  s = s.replace(/\b(a las?|para las?|tipo|sobre las?)\s+(\d{1,2})\s+y\s+(\d{1,2})\b/gi, (m, pre, a, b) => pre + ' ' + a + ':' + b.padStart(2, '0'));
+  return s.replace(/\s+([,.])/g, '$1').trim();
+}
+const VOICE_EXAMPLE = 'Por ejemplo: «gasté 25 mil en almuerzo».';
+function voiceScore(t) {
+  const { main } = splitNote(t), m = parseAmount(main);
+  return (m ? 3 : 0) + (m && m % 100 === 0 ? 0.5 : 0) + (guessCat(guessType(main), main) ? 2 : 0);
+}
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const VOZ_ERR = {
   'not-allowed': 'El micrófono está bloqueado para este sitio. Permítelo en el candado de la barra de direcciones.',
@@ -1010,41 +1054,71 @@ if (!window.isSecureContext) {
   $('mic').hidden = true;
   $('voiceNote').textContent = 'El dictado por voz necesita que la app se abra por https (con un dominio). Por ahora puedes escribir normalmente; «Escuchar» sí funciona.';
 } else if (SR) {
-  let rec = null, finalText = '', interimText = '', listening = false, gotSomething = false, watchdog = null, hardStop = null;
+  // Dictado mejorado: escucha de forma continua hasta que haces una pausa, pide varias
+  // interpretaciones al navegador y se queda con la que mejor se entiende (voiceScore).
+  // Suena un pitido corto y vibra cuando ya puedes hablar, para no perder las primeras palabras.
+  let rec = null, segs = [], interimText = '', listening = false, gotSomething = false, watchdog = null, hardStop = null, lang = 'es-CO';
+  const beep = (f = 880, d = 0.12) => {
+    try {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      window.__mcAudio = window.__mcAudio || new C(); const a = window.__mcAudio; if (a.state === 'suspended') a.resume();
+      const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+      o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+    } catch {}
+  };
+  const buzz = (p) => { try { navigator.vibrate?.(p); } catch {} };
+  const best = (alts) => {
+    let top = alts[0] || '', score = -Infinity;
+    alts.forEach((t, i) => { const sc = voiceScore(t) - i * 0.5; if (sc > score) { score = sc; top = t; } });
+    return top;
+  };
+  const currentText = () => (segs.map(best).join(' ') + ' ' + interimText).replace(/\s+/g, ' ').trim();
   const reset = () => {
     listening = false; clearTimeout(watchdog); clearTimeout(hardStop);
     $('mic').classList.remove('rec'); $('mic').setAttribute('aria-label', 'Dictar por voz');
   };
   const finish = () => {
     if (!listening) return;
-    const t = (finalText || interimText).trim(); finalText = ''; interimText = '';
-    reset();
-    if (t) handleSpeech(t);
+    const t = currentText(); segs = []; interimText = '';
+    reset(); beep(660, 0.1);
+    if (t) { buzz(40); handleSpeech(cleanSpeech(t)); }
     else if (!gotSomething && !$('hint').dataset.err) $('hint').textContent = VOZ_ERR['no-speech'];
   };
+  const stopSoon = (ms) => { clearTimeout(watchdog); watchdog = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 700); }, ms); };
   const startRec = () => {
-    rec = new SR(); rec.lang = 'es-CO'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-    rec.onaudiostart = () => { $('hint').textContent = 'Escuchando… di, por ejemplo, «gasté 20 mil en almuerzo».'; };
+    rec = new SR(); rec.lang = lang; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 5;
+    rec.onaudiostart = () => { beep(880, 0.12); buzz(30); $('hint').textContent = 'Habla ahora… ' + VOICE_EXAMPLE; };
     rec.onresult = (e) => {
       gotSomething = true; let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += ' ' + r[0].transcript; else interim += r[0].transcript; }
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) segs[i] = Array.from(r, (x) => x.transcript.trim());
+        else interim += r[0].transcript;
+      }
       interimText = interim;
-      $('hint').textContent = 'Escuchando: ' + (finalText + ' ' + interim).trim();
-      clearTimeout(watchdog); watchdog = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 800); }, 2500); // 2,5 s de silencio: termina
+      $('hint').textContent = 'Escuchando: ' + currentText();
+      // Pausa de 1,8 s tras una frase completa, o 3 s si va a mitad: termina.
+      stopSoon(interim ? 3000 : 1800);
     };
-    rec.onerror = (e) => { $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR[e.error] || 'No se pudo usar el dictado (' + e.error + ').'; if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { $('mic').hidden = true; } };
+    rec.onerror = (e) => {
+      if (e.error === 'language-not-supported' && lang !== 'es-ES') { lang = 'es-ES'; reset(); try { startRec(); } catch {} return; }
+      if (e.error === 'no-speech' && gotSomething) return;
+      $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR[e.error] || 'No se pudo usar el dictado (' + e.error + ').';
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { $('mic').hidden = true; }
+    };
     rec.onend = finish;
-    delete $('hint').dataset.err; finalText = ''; interimText = ''; gotSomething = false;
+    delete $('hint').dataset.err; segs = []; interimText = ''; gotSomething = false;
     rec.start();
     listening = true;
-    $('mic').classList.add('rec'); $('mic').setAttribute('aria-label', 'Detener dictado'); $('hint').textContent = 'Activando el micrófono…';
-    // Si el navegador no responde nada en 7 s, se cancela para que nunca quede colgado.
-    watchdog = setTimeout(() => { if (!gotSomething) { try { rec.abort(); } catch {} $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR['no-speech']; reset(); } }, 7000);
-    hardStop = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 800); }, 15000); // máximo 15 s
+    $('mic').classList.add('rec'); $('mic').setAttribute('aria-label', 'Detener dictado'); $('hint').textContent = 'Activando el micrófono… espera el pitido.';
+    // Si el navegador no responde nada en 8 s, se cancela para que nunca quede colgado.
+    watchdog = setTimeout(() => { if (!gotSomething) { try { rec.abort(); } catch {} $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR['no-speech']; reset(); } }, 8000);
+    hardStop = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 700); }, 25000); // máximo 25 s
   };
   $('mic').hidden = false;
   $('mic').onclick = () => {
-    if (listening) { try { rec.stop(); } catch {} setTimeout(finish, 800); return; }
+    if (listening) { try { rec.stop(); } catch {} setTimeout(finish, 700); return; }
     try { startRec(); } catch (e) { reset(); $('hint').textContent = 'No se pudo iniciar el dictado. Intenta de nuevo.'; }
   };
 } else {

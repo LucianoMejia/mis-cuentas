@@ -1,6 +1,6 @@
 'use strict';
 // Service worker: permite instalar la app, abrirla sin conexión y recibir notificaciones.
-const VERSION = 'mc-v5';
+const VERSION = 'mc-v6';
 // Rutas relativas al lugar donde está instalada la app.
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 const SHELL_URLS = SHELL.map((p) => new URL(p, self.registration.scope).href);
@@ -38,6 +38,10 @@ self.addEventListener('push', (e) => {
     tag: data.tag || 'mis-cuentas',
     icon: new URL('icons/icon-192.png', self.registration.scope).href,
     badge: new URL('icons/badge-96.png', self.registration.scope).href,
+    vibrate: [200, 100, 200, 100, 300],
+    renotify: true,
+    silent: false,
+    requireInteraction: /^(presupuesto|credito|cuota|seguridad)/.test(data.tag || ''),
     data: { url: self.registration.scope },
   }));
 });
