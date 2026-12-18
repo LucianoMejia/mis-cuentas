@@ -264,25 +264,15 @@ func (a *App) setCookie(w http.ResponseWriter, value string, maxAge int) {
 	http.SetCookie(w, c)
 }
 
-// createSession abre una sesión. Con cookie=true la guarda en una cookie HttpOnly (página servida por
-// este mismo servidor); si no, devuelve el token para enviarlo en la cabecera Authorization
-// (página alojada en otro dominio, como GitHub Pages).
-func (a *App) createSession(w http.ResponseWriter, r *http.Request, uid int64, cookie bool) string {
+func (a *App) createSession(w http.ResponseWriter, r *http.Request, uid int64) {
 	token := randomToken(32)
 	now := nowMs()
 	a.store.CreateSession(Session{UserID: uid, TokenHash: sha256hex(token), Creado: now, Visto: now, IP: a.clientIP(r), Dispositivo: deviceName(r)})
-	if cookie {
-		a.setCookie(w, token, a.cfg.SessionDays*86400)
-		return ""
-	}
-	return token
+	a.setCookie(w, token, a.cfg.SessionDays*86400)
 }
 
-// requestToken toma el token de la cabecera Authorization o, si no hay, de la cookie.
+// La sesión solo viaja en la cookie HttpOnly: la página y la API viven en el mismo servidor.
 func requestToken(r *http.Request) string {
-	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		return strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
-	}
 	if c, err := r.Cookie(cookieName); err == nil {
 		return c.Value
 	}
@@ -360,7 +350,7 @@ func (a *App) csrf(next http.Handler) http.Handler {
 			if host == "" || !a.cfg.TrustProxy {
 				host = r.Host
 			}
-			ok := err == nil && (ou.Host == host || a.originAllowed(origin))
+			ok := err == nil && ou.Host == host
 			if !ok && a.cfg.PublicURL != "" {
 				if pu, e := url.Parse(a.cfg.PublicURL); e == nil && err == nil && pu.Scheme+"://"+pu.Host == ou.Scheme+"://"+ou.Host {
 					ok = true
@@ -370,42 +360,6 @@ func (a *App) csrf(next http.Handler) http.Handler {
 				jsonErr(w, http.StatusForbidden, "Origen no permitido.")
 				return
 			}
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (a *App) originAllowed(origin string) bool {
-	origin = strings.TrimRight(origin, "/")
-	for _, o := range a.cfg.AllowedOrigins {
-		if strings.EqualFold(o, origin) {
-			return true
-		}
-	}
-	return false
-}
-
-// cors permite que la página alojada en otro dominio (GitHub Pages) use la API.
-// Solo se aceptan los orígenes de ALLOWED_ORIGINS; no se envían cookies entre sitios.
-func (a *App) cors(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := r.Header.Get("Origin")
-		if origin != "" && a.originAllowed(origin) {
-			h := w.Header()
-			h.Set("Access-Control-Allow-Origin", origin)
-			h.Add("Vary", "Origin")
-			h.Set("Access-Control-Allow-Headers", "Content-Type, X-MC, Authorization")
-			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			h.Set("Access-Control-Expose-Headers", "Content-Disposition")
-			h.Set("Access-Control-Max-Age", "600")
-			h.Set("Cross-Origin-Resource-Policy", "cross-origin")
-			if r.Method == http.MethodOptions {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-		} else if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusForbidden)
-			return
 		}
 		next.ServeHTTP(w, r)
 	})

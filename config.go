@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -25,8 +24,6 @@ type Config struct {
 	VapidContact  string
 	Timezone      string
 	SessionDays   int
-	// Orígenes que pueden usar la API desde otro dominio (por ejemplo la página en GitHub Pages).
-	AllowedOrigins []string
 }
 
 var envLine = regexp.MustCompile(`^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$`)
@@ -76,30 +73,19 @@ func LoadConfig() Config {
 		days = 30
 	}
 	dataDir, _ := filepath.Abs(envOr("DATA_DIR", "data"))
-	var origins []string
-	for _, o := range strings.Split(envOr("ALLOWED_ORIGINS", ""), ",") {
-		o = strings.TrimRight(strings.TrimSpace(o), "/")
-		if o == "" {
-			continue
-		}
-		if u, err := url.Parse(o); err == nil && u.Scheme != "" && u.Host != "" {
-			origins = append(origins, u.Scheme+"://"+u.Host) // solo esquema y dominio, sin ruta
-		}
-	}
 	return Config{
 		// Pterodactyl entrega el puerto asignado en SERVER_PORT.
-		Port:           envOr("SERVER_PORT", envOr("PORT", "3000")),
-		Host:           envOr("HOST", "0.0.0.0"),
-		DataDir:        dataDir,
-		AppName:        envOr("APP_NAME", "Mis cuentas"),
-		PublicURL:      public,
-		TrustProxy:     envBool("TRUST_PROXY", false),
-		SecureCookies:  envBool("SECURE_COOKIES", strings.HasPrefix(public, "https://")),
-		AdminUser:      envOr("ADMIN_USER", "admin"),
-		AdminPassword:  os.Getenv("ADMIN_PASSWORD"),
-		VapidContact:   envOr("VAPID_CONTACT", "mailto:admin@example.com"),
-		Timezone:       envOr("TZ_DEFAULT", "America/Bogota"),
-		SessionDays:    days,
-		AllowedOrigins: origins,
+		Port:          envOr("SERVER_PORT", envOr("PORT", "3000")),
+		Host:          envOr("HOST", "0.0.0.0"),
+		DataDir:       dataDir,
+		AppName:       envOr("APP_NAME", "Mis cuentas"),
+		PublicURL:     public,
+		TrustProxy:    envBool("TRUST_PROXY", false),
+		SecureCookies: envBool("SECURE_COOKIES", strings.HasPrefix(public, "https://")),
+		AdminUser:     envOr("ADMIN_USER", "admin"),
+		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+		VapidContact:  envOr("VAPID_CONTACT", "mailto:admin@example.com"),
+		Timezone:      envOr("TZ_DEFAULT", "America/Bogota"),
+		SessionDays:   days,
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -358,58 +359,24 @@ func TestPasswordHash(t *testing.T) {
 func itoa(i int) string    { return jsonNum(i) }
 func jsonNum(i int) string { b, _ := json.Marshal(i); return string(b) }
 
-func TestCrossOriginTokenMode(t *testing.T) {
-	cfg := Config{DataDir: t.TempDir(), AdminUser: "admin", AdminPassword: "ClaveAdmin2026", Timezone: "America/Bogota", SessionDays: 30, VapidContact: "mailto:t@t.co", AppName: "Mis cuentas", AllowedOrigins: []string{"https://lucianomejia.github.io"}}
-	app, err := NewApp(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app.ensureAdmin()
-	srv := httptest.NewServer(app.Handler())
-	defer srv.Close()
-	page := "https://lucianomejia.github.io"
-
-	// Preflight permitido
+func TestSameServerOnly(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	// Otro sitio no recibe permiso CORS
 	req, _ := http.NewRequest("OPTIONS", srv.URL+"/api/auth/login", nil)
-	req.Header.Set("Origin", page)
+	req.Header.Set("Origin", "https://otro.example")
 	req.Header.Set("Access-Control-Request-Method", "POST")
 	res, _ := http.DefaultClient.Do(req)
-	expect(t, res.StatusCode, 204, "preflight")
-	if res.Header.Get("Access-Control-Allow-Origin") != page || !strings.Contains(res.Header.Get("Access-Control-Allow-Headers"), "Authorization") {
-		t.Fatal("cabeceras CORS incorrectas")
+	if res.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("no debe permitir llamadas desde otros sitios")
 	}
-	if res.Header.Get("Access-Control-Allow-Credentials") != "" {
-		t.Fatal("no debe permitir credenciales (cookies) entre sitios")
-	}
-	// Preflight de un origen no permitido
-	req.Header.Set("Origin", "https://malo.example")
-	res, _ = http.DefaultClient.Do(req)
-	expect(t, res.StatusCode, 403, "preflight de origen ajeno")
-
-	// Login en modo token desde la página: devuelve token y no pone cookie
-	c := &client{t: t, base: srv.URL, hc: &http.Client{}}
-	s, body, _, h := c.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026", "modo": "token"}, "Origin", page)
-	expect(t, s, 200, "login con token")
-	tok, _ := body["token"].(string)
-	if tok == "" || h.Get("Set-Cookie") != "" {
-		t.Fatal("en modo token debe devolver token y no cookie")
-	}
-	if h.Get("Access-Control-Allow-Origin") != page {
-		t.Fatal("falta Access-Control-Allow-Origin")
-	}
-	auth := "Bearer " + tok
-	s, _, _, _ = c.do("POST", "/api/movimientos", map[string]any{"tipo": "g", "monto": 1000, "categoria": "Comida", "fecha": "2026-12-18"}, "Origin", page, "Authorization", auth)
-	expect(t, s, 201, "crear con token")
-	s, _, _, _ = c.do("GET", "/api/movimientos", nil, "Authorization", auth)
-	expect(t, s, 200, "listar con token")
-	s, _, _, _ = c.do("GET", "/api/movimientos", nil, "Authorization", "Bearer inventado")
-	expect(t, s, 401, "token falso")
-	// Un origen no permitido no puede escribir aunque tenga token
-	s, _, _, _ = c.do("POST", "/api/movimientos", map[string]any{"tipo": "g", "monto": 1, "categoria": "Comida", "fecha": "2026-12-18"}, "Origin", "https://malo.example", "Authorization", auth)
-	expect(t, s, 403, "origen ajeno")
-	// Salir invalida el token
-	s, _, _, _ = c.do("POST", "/api/auth/logout", nil, "Origin", page, "Authorization", auth)
-	expect(t, s, 200, "salir")
-	s, _, _, _ = c.do("GET", "/api/me", nil, "Authorization", auth)
-	expect(t, s, 401, "token tras salir")
+	// Una sesión válida no se acepta por cabecera Authorization: solo por la cookie HttpOnly
+	c := newClient(t, srv.URL)
+	c.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+	u, _ := url.Parse(srv.URL)
+	tok := c.hc.Jar.Cookies(u)[0].Value
+	plain := &client{t: t, base: srv.URL, hc: &http.Client{}}
+	s, _, _, _ := plain.do("GET", "/api/me", nil, "Authorization", "Bearer "+tok)
+	expect(t, s, 401, "token por cabecera")
+	s, _, _, _ = c.do("GET", "/api/me", nil)
+	expect(t, s, 200, "cookie")
 }

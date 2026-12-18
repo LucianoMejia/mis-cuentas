@@ -1,8 +1,8 @@
 'use strict';
 // Service worker: permite instalar la app, abrirla sin conexión y recibir notificaciones.
-const VERSION = 'mc-v2';
-// Rutas relativas: funciona igual en la raíz del servidor o en GitHub Pages (/mis-cuentas/).
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'mc-v3';
+// Rutas relativas al lugar donde está instalada la app.
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 const SHELL_URLS = SHELL.map((p) => new URL(p, self.registration.scope).href);
 
 self.addEventListener('install', (e) => {

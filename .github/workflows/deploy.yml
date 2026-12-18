@@ -7,7 +7,7 @@ name: Probar, publicar y desplegar
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "README.md", ".github/workflows/pages.yml", "scripts/build-pages.sh"]
+    paths-ignore: ["docs/**", "README.md"]
   workflow_dispatch:
 
 permissions:

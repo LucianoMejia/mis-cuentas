@@ -7,7 +7,7 @@
     "exported_at": "2026-12-18T12:00:00-05:00",
     "name": "Mis cuentas",
     "author": "admin@example.com",
-    "description": "App personal de finanzas (Go, un solo ejecutable con la app web incluida). Al instalar compila desde GitHub; las actualizaciones llegan con el despliegue automático o reinstalando.",
+    "description": "App personal de finanzas (Go): un solo servidor sirve la página y la API. Al instalar compila desde GitHub; las actualizaciones llegan con el despliegue automático o reinstalando.",
     "features": null,
     "docker_images": {
         "Debian (ptero-eggs)": "ghcr.io/ptero-eggs/yolks:debian",
@@ -90,23 +90,13 @@
             "field_type": "text"
         },
         {
-            "name": "Dirección pública del servidor (https)",
-            "description": "Dirección https de este servidor, p. ej. https://api.tudominio.com (o https://cuentas.tudominio.com si aquí también vive la página).",
+            "name": "Dirección pública (https)",
+            "description": "Dirección https por la que entrarás a la app, p. ej. https://cuentas.dpdns.org o https://nodo.tailnet.ts.net. Necesaria para notificaciones, instalar en el celular y usar el micrófono.",
             "env_variable": "PUBLIC_URL",
             "default_value": "",
             "user_viewable": true,
             "user_editable": true,
             "rules": "nullable|url|max:255",
-            "field_type": "text"
-        },
-        {
-            "name": "Página web (GitHub Pages)",
-            "description": "Dirección de la página si la publicas en GitHub Pages u otro dominio, p. ej. https://lucianomejia.github.io. Varias separadas por coma. Vacío = la página la sirve este mismo servidor.",
-            "env_variable": "ALLOWED_ORIGINS",
-            "default_value": "",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "nullable|string|max:500",
             "field_type": "text"
         },
         {
