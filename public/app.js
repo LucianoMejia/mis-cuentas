@@ -99,7 +99,6 @@ async function boot(fresh) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (tz && tz !== S.aj.zona) api('PUT', '/ajustes', { zona: tz }).then((a) => (S.aj = a)).catch(() => {});
   await loadItems();
-  fetch('/salud').then((r) => r.json()).then((d) => { $('appVer').textContent = 'versión ' + d.version; }).catch(() => {});
   const h = location.hash.slice(1);
   go(['inicio', 'stats', 'creditos', 'ajustes', 'admin'].includes(h) && (h !== 'admin' || S.me.admin) ? h : 'inicio');
   refreshPushUi();
@@ -908,6 +907,20 @@ async function loadAdmin() {
   if (!log.length) lg.append(el('li', 'empty', 'Sin actividad.'));
   for (const e of log.slice(0, 50)) lg.append(evRow(e, true));
 }
+
+/* ================= versión ================= */
+fetch('/salud').then((r) => r.json()).then((d) => {
+  const c = String(d.commit || '').slice(0, 7);
+  $('appVer').textContent = 'versión ' + d.version;
+  $('lgVer').textContent = 'Versión ' + d.version + (c ? ' · ' + c : '');
+  const box = $('appCommit'); box.textContent = '';
+  if (c) {
+    box.append('Commit ');
+    const a = el('a', null, c); a.href = 'https://github.com/LucianoMejia/mis-cuentas/commit/' + encodeURIComponent(d.commit); a.target = '_blank'; a.rel = 'noopener';
+    box.append(a);
+    if (d.fecha) box.append(' · compilado el ' + new Date(d.fecha + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }));
+  } else box.textContent = 'Compilación local (sin commit).';
+}).catch(() => {});
 
 /* ================= arranque ================= */
 drawChips(); dots();

@@ -16,8 +16,31 @@ import (
 	_ "time/tzdata" // zonas horarias incluidas: funciona aunque el contenedor no las traiga
 )
 
-// version se fija al compilar: go build -ldflags "-X main.version=v1.2.3"
-var version = "dev"
+// Se fijan al compilar: go build -ldflags "-X main.version=v1.2.3 -X main.commit=<sha> -X main.buildDate=<fecha>"
+var (
+	version   = "dev"
+	commit    = ""
+	buildDate = ""
+)
+
+func shortCommit() string {
+	if len(commit) > 7 {
+		return commit[:7]
+	}
+	return commit
+}
+
+func versionLine() string {
+	s := version
+	if c := shortCommit(); c != "" {
+		s += " (commit " + c
+		if buildDate != "" {
+			s += ", " + buildDate
+		}
+		s += ")"
+	}
+	return s
+}
 
 type App struct {
 	cfg     Config
@@ -43,7 +66,7 @@ func NewApp(cfg Config) (*App, error) {
 func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /salud", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"ok": true, "version": version})
+		writeJSON(w, 200, map[string]any{"ok": true, "version": version, "commit": commit, "fecha": buildDate})
 	})
 	a.routes(mux)
 	mux.Handle("/", a.webHandler())
@@ -88,7 +111,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "muestra la versión")
 	flag.Parse()
 	if *showVersion {
-		fmt.Println(version)
+		fmt.Println(versionLine())
 		return
 	}
 	log.SetFlags(log.Ldate | log.Ltime)
@@ -125,7 +148,7 @@ func main() {
 		if cfg.PublicURL != "" {
 			extra = " · " + cfg.PublicURL
 		}
-		logf("Versión %s lista en el puerto %s%s", version, cfg.Port, extra)
+		logf("Versión %s lista en el puerto %s%s", versionLine(), cfg.Port, extra)
 		if cfg.PublicURL == "" {
 			logf("Consejo: define PUBLIC_URL con tu dominio https para activar notificaciones e instalación en celular.")
 		}

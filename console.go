@@ -41,7 +41,7 @@ func (a *App) runCommand(line string, out io.Writer) {
 	case "ayuda", "help", "?":
 		fmt.Fprint(out, consoleHelp)
 	case "version", "versión":
-		p("Mis cuentas %s", version)
+		p("Mis cuentas %s", versionLine())
 	case "usuarios":
 		for _, u := range a.store.ListUsers() {
 			extra := ""
