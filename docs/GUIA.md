@@ -193,11 +193,13 @@ Con esto, cada `git push` a `main` prueba, compila, publica un Release y **actua
 
 | Tipo | Nombre | Valor |
 |---|---|---|
-| Secret | `PTERO_URL` | `https://panel.tudominio.com` (sin `/` final) |
-| Secret | `PTERO_API_KEY` | `ptlc_...` |
-| Secret | `PTERO_SERVER_ID` | `1a2b3c4d` |
+| Secret | `PTERO_API_KEY` | la llave de API del panel |
+| Variable | `PTERO_URL` | `https://panel.tudominio.com` (sin `/` final), p. ej. `https://game.luxurynodes.com` |
+| Variable | `PTERO_SERVER_ID` | `1a2b3c4d` |
 | Variable | `PTERO_ENABLED` | `true` |
 | Variable | `PTERO_ARCH` | solo si el nodo es ARM: `arm64` |
+
+Funciona con **Pterodactyl** y con **Calagopus** (por ejemplo LuxuryNodes): el script `deploy/pterodactyl.sh` entiende las dos respuestas de la API.
 
 4. **Actions** → **Probar, publicar y desplegar** → **Run workflow**. Deben salir en verde **pruebas → compilar → desplegar**, y en la consola de Pterodactyl verás la versión nueva.
 

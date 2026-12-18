@@ -64,29 +64,14 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ vars.PTERO_ENABLED == 'true' }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: binarios
           path: dist
-      - name: Subir a Pterodactyl y reiniciar
+      - name: Subir a Pterodactyl / Calagopus y reiniciar
         env:
-          PTERO_URL: ${{ secrets.PTERO_URL }}
+          PTERO_URL: ${{ vars.PTERO_URL || secrets.PTERO_URL }}
           PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
-          PTERO_SERVER_ID: ${{ secrets.PTERO_SERVER_ID }}
-          ARCH: ${{ vars.PTERO_ARCH || 'amd64' }}
-        run: |
-          set -euo pipefail
-          API="$PTERO_URL/api/client/servers/$PTERO_SERVER_ID"
-          AUTH=(-H "Authorization: Bearer $PTERO_API_KEY" -H "Accept: application/json")
-
-          # El ejecutable se sube como "mis-cuentas.new"; al arrancar, el egg lo pone en su lugar.
-          cp "dist/mis-cuentas-linux-$ARCH" mis-cuentas.new
-
-          UPLOAD_URL=$(curl -fsS "${AUTH[@]}" "$API/files/upload" | jq -r '.attributes.url')
-          curl -fsS -X POST -F "files=@mis-cuentas.new" "$UPLOAD_URL&directory=/"
-          echo "Ejecutable subido."
-
-          code=$(curl -s -o /tmp/r.txt -w "%{http_code}" -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
-            "$API/power" -d '{"signal":"restart"}')
-          if [ "$code" != "204" ]; then echo "El panel respondió $code"; cat /tmp/r.txt; exit 1; fi
-          echo "Servidor reiniciado con ${{ needs.compilar.outputs.version }}."
+          PTERO_SERVER: ${{ vars.PTERO_SERVER_ID || secrets.PTERO_SERVER_ID }}
+        run: deploy/pterodactyl.sh "dist/mis-cuentas-linux-${{ vars.PTERO_ARCH || 'amd64' }}"
