@@ -17,6 +17,7 @@ sed -i -E \
 	-e "s#${BASE}app\.js\"#${BASE}app.js?v=${VER}\"#" \
 	-e "s#${BASE}styles\.css\"#${BASE}styles.css?v=${VER}\"#" \
 	-e "s#${BASE}icons\.js\"#${BASE}icons.js?v=${VER}\"#" \
+	-e "s#${BASE}learn\.js\"#${BASE}learn.js?v=${VER}\"#" \
 	-e "s#<meta charset=\"utf-8\">#<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"${CSP}\">#I" \
 	index.html
 grep -q 'Content-Security-Policy' index.html || { echo "no se pudo poner la CSP en index.html" >&2; exit 1; }

@@ -167,8 +167,71 @@ async function loadCreditos() {
   try { S.cred = await api('GET', '/creditos'); renderAll(); } catch {}
 }
 async function loadItems() {
-  try { S.items = await api('GET', '/movimientos'); renderAll(); } catch {}
+  try { S.items = await api('GET', '/movimientos'); trainLearn(); renderAll(); } catch {}
   loadCreditos();
+}
+/* ================= aprendizaje ================= */
+// Una red neuronal pequeña aprende, en este equipo, qué gastos e ingresos sueles anotar, a qué hora,
+// qué días y por cuánto. Con eso sugiere «lo de siempre» y completa el monto o la categoría que no digas.
+const learnOn = () => { try { return localStorage.getItem('mc_learn') !== '0'; } catch { return true; } };
+function trainLearn() {
+  const hist = [];
+  for (const m of S.items) {
+    const d = new Date(m.creado || (m.fecha + 'T12:00'));
+    hist.push({ tipo: 'crea', titulo: m.nota || m.categoria, t: d.getTime(), h: d.getHours(), d: d.getDay(), dm: d.getDate(), lista: '', monto: m.monto, categoria: m.categoria, tipoMov: m.tipo });
+  }
+  LEARN.load(hist); renderLearnInfo();
+}
+function renderLearnInfo() {
+  const n = (LEARN.templates || []).filter((t) => t.n >= 2).length;
+  if ($('learnNote')) $('learnNote').textContent = !learnOn() ? 'Apagado.' : n ? 'Conoce ' + n + (n === 1 ? ' costumbre tuya' : ' costumbres tuyas') + (LEARN.trained ? ' y ya entrenó su red con ' + LEARN.samples + ' ejemplos.' : '. Necesita un poco más de uso para entrenar la red.') : 'Aún está aprendiendo: entre más anotes, mejores sugerencias te dará.';
+  if ($('learnSw')) $('learnSw').checked = learnOn();
+}
+// Monto habitual de una categoría (o de algo que dijiste, como «almuerzo»).
+function usualAmount(tipo, categoria, words) {
+  if (!learnOn()) return 0;
+  const byWords = words ? LEARN.match(words) : null;
+  if (byWords && byWords.monto && byWords.tipoMov === tipo) return Math.round(byWords.monto);
+  const mine = S.items.filter((x) => x.tipo === tipo && x.categoria === categoria).slice(0, 30).map((x) => x.monto);
+  if (mine.length < 2) return 0;
+  const c = new Map(); for (const v of mine) c.set(v, (c.get(v) || 0) + 1);
+  const top = [...c.entries()].sort((a, b) => b[1] - a[1])[0];
+  return top[1] >= 2 ? top[0] : Math.round(mine.sort((a, b) => a - b)[mine.length >> 1] / 100) * 100;
+}
+// «Lo de siempre»: lo que sueles anotar a esta hora o este día, para guardarlo con un toque.
+function renderUsual() {
+  const box = $('usual'); if (!box) return;
+  box.textContent = '';
+  if (!learnOn() || !S.items.length) { box.hidden = true; return; }
+  const today0 = today();
+  const doneToday = new Set(S.items.filter((x) => x.fecha === today0).map((x) => x.tipo + '|' + x.categoria + '|' + (x.nota || '')));
+  const sug = LEARN.suggest(new Date(), [], 6).filter((x) => x.t.monto > 0 && x.t.cat && !doneToday.has(x.t.tipoMov + '|' + x.t.cat + '|' + (x.t.titulo === x.t.cat ? '' : x.t.titulo))).slice(0, 3);
+  box.hidden = !sug.length;
+  if (!sug.length) return;
+  box.append(el('span', 'ulbl', 'Lo de siempre'));
+  for (const x of sug) {
+    const t = x.t, monto = Math.round(t.monto);
+    const b = el('button', 'uchip'); b.type = 'button'; b.title = x.why;
+    b.append(ICONS.badge(ICONS.iconFor('', t.cat), color(t.tipoMov, t.cat), 'sm'), el('span', null, (t.titulo === t.cat ? t.cat : t.titulo) + ' · ' + money(monto)));
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const m = await addMov({ tipo: t.tipoMov, monto, categoria: t.cat, nota: t.titulo === t.cat ? '' : t.titulo, fecha: today() });
+        trainLearn();
+        toast((m.tipo === 'g' ? 'Gasto' : 'Ingreso') + ' de ' + money(m.monto) + ' en ' + m.categoria, async () => { await api('DELETE', '/movimientos/' + m.id).catch(() => {}); S.items = S.items.filter((y) => y.id !== m.id); trainLearn(); renderAll(); });
+      } catch (e) { toast(e.message); }
+    };
+    box.append(b);
+  }
+}
+// Montos de siempre al elegir una categoría.
+function renderAmountHints() {
+  const box = $('amtHints'); if (!box) return; box.textContent = '';
+  if (!learnOn() || !S.cat || digits($('amt').value)) { box.hidden = true; return; }
+  const c = new Map(); for (const x of S.items.filter((y) => y.tipo === S.type && y.categoria === S.cat).slice(0, 60)) c.set(x.monto, (c.get(x.monto) || 0) + 1);
+  const top = [...c.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, 4).map((x) => x[0]);
+  box.hidden = !top.length;
+  for (const v of top) { const b = el('button', 'ahint', money(v)); b.type = 'button'; b.onclick = () => { $('amt').value = group(v); check(); renderAmountHints(); $('saveBtn').focus(); }; box.append(b); }
 }
 
 /* ================= aviso y diálogo ================= */
@@ -230,8 +293,8 @@ function drawChips() {
 function setType(t) { S.type = t; S.cat = null; for (const [id, v] of [['tG', 'g'], ['tI', 'i']]) { $(id).classList.toggle('on', t === v); $(id).setAttribute('aria-pressed', t === v); } drawChips(); check(); }
 function check() { $('saveBtn').disabled = !(digits($('amt').value) > 0 && S.cat); }
 $('tG').onclick = () => setType('g'); $('tI').onclick = () => setType('i');
-$('chips').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.cat = b.dataset.c; drawChips(); check(); if (!digits($('amt').value)) $('amt').focus(); };
-$('amt').addEventListener('input', (e) => { e.target.value = group(digits(e.target.value)); check(); });
+$('chips').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.cat = b.dataset.c; drawChips(); check(); renderAmountHints(); if (!digits($('amt').value) && !$('amtHints').childNodes.length) $('amt').focus(); };
+$('amt').addEventListener('input', (e) => { e.target.value = group(digits(e.target.value)); check(); renderAmountHints(); });
 $('date').value = today();
 
 async function addMov(m) {
@@ -254,7 +317,7 @@ $('f').addEventListener('submit', async (e) => {
   try {
     const m = await addMov({ tipo: S.type, monto, categoria: S.cat, nota: $('note').value.trim(), fecha: $('date').value || today() });
     $('hint').textContent = (m.tipo === 'g' ? 'Gasto' : 'Ingreso') + ' de ' + money(m.monto) + ' guardado.';
-    $('amt').value = ''; $('note').value = ''; $('date').value = today(); S.cat = null; drawChips();
+    $('amt').value = ''; $('note').value = ''; $('date').value = today(); S.cat = null; drawChips(); trainLearn(); renderAmountHints();
   } catch (err) { $('hint').textContent = err.message; }
   check();
 });
@@ -279,6 +342,7 @@ function projection() {
 
 /* ================= pintar ================= */
 function renderAll() {
+  try { renderUsual(); } catch {}
   $('mesLbl').textContent = (innerWidth <= 420 ? MESES[S.view.m].slice(0, 3) : MESES[S.view.m]) + ' ' + S.view.y;
   if (S.locked || !S.me) return;
   renderHome(); renderAlerts();
@@ -901,6 +965,8 @@ document.addEventListener('visibilitychange', () => {
   else if (S.me && !S.locked && hiddenAt && Date.now() - hiddenAt > 30000) loadItems();
 });
 
+$('learnSw').onchange = (e) => { try { localStorage.setItem('mc_learn', e.target.checked ? '1' : '0'); } catch {} renderLearnInfo(); renderAll(); };
+
 /* ================= notificaciones push ================= */
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -1006,9 +1072,15 @@ async function handleSpeech(text) {
   text = text.trim(); if (!text) return;
   const { main, nota } = splitNote(text);
   if (/(cu[aá]nto|c[oó]mo voy|resumen|me queda)/i.test(text) && !parseAmount(text)) { speak(summaryText()); return; }
-  const monto = parseAmount(main);
+  let monto = parseAmount(main);
+  const tipo0 = guessType(main);
+  let categoria = guessCat(tipo0, main);
+  const learned = learnOn() ? LEARN.match(main.replace(/\d[\d.,]*|\b(mil|lucas?|pesos|millones?|mill[oó]n|palos?)\b/gi, ' ')) : null;
+  if (!categoria && learned?.cat && learned.tipoMov === tipo0) categoria = learned.cat;
+  let usedUsual = false;
+  if (!monto && categoria) { monto = usualAmount(tipo0, categoria, main); usedUsual = !!monto; }
   if (!monto) { $('hint').textContent = 'No entendí el monto en «' + text + '». Intenta: «gasté 20 mil en taxi».'; return; }
-  const tipo = guessType(main), categoria = guessCat(tipo, main);
+  const tipo = tipo0;
   if (!categoria) {
     // No supo la categoría: deja todo listo en el formulario para que solo la elijas.
     setType(tipo); $('amt').value = group(monto); $('note').value = nota.slice(0, 120); $('date').value = today(); check();
@@ -1019,7 +1091,8 @@ async function handleSpeech(text) {
   }
   try {
     const m = await addMov({ tipo, monto, categoria, nota: nota.slice(0, 120), fecha: today() });
-    $('hint').textContent = 'Anotado por voz: «' + text + '».';
+    trainLearn();
+    $('hint').textContent = usedUsual ? 'No dijiste el monto: usé el de siempre, ' + money(monto) + '.' : 'Anotado por voz: «' + text + '».';
     toast((tipo === 'g' ? 'Gasto' : 'Ingreso') + ' de ' + money(monto) + ' en ' + categoria, async () => { await api('DELETE', '/movimientos/' + m.id).catch(() => {}); S.items = S.items.filter((x) => x.id !== m.id); renderAll(); });
   } catch (e) { $('hint').textContent = e.message; }
 }
