@@ -20,7 +20,8 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.includes('/api/')) return; // los datos siempre van al servidor
   // Red primero; si no hay conexión, lo guardado.
   e.respondWith(
-    fetch(req).then((res) => {
+    // La página y config.json se piden sin caché HTTP: así una publicación nueva se ve al abrir la app, no 10 minutos después.
+    (req.mode === 'navigate' || /\/(index\.html|config\.json)?$/.test(url.pathname) ? fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req)).then((res) => {
       if (res.ok && (SHELL_URLS.includes(url.origin + url.pathname) || url.pathname.includes('/icons/'))) {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(req, copy));

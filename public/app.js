@@ -106,7 +106,7 @@ const TOK = {
 async function loadConfig() {
   try {
     const r = await fetch(BASE + 'config.json?t=' + Date.now(), { cache: 'no-store' });
-    if (r.ok) { const c = await r.json(); CFG.api = String(c.api || '').replace(/\/+$/, ''); }
+    if (r.ok) { const c = await r.json(); CFG.api = String(c.api || '').replace(/\/+$/, ''); CFG.web = String(c.web || ''); CFG.webFecha = String(c.webFecha || ''); }
   } catch {}
 }
 class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
@@ -1432,18 +1432,19 @@ fetch(BASE + 'autor.json').then((r) => r.json()).then((a) => {
 }).catch(() => {});
 
 /* ================= versión ================= */
-const loadVersion = () => fetch(CFG.api + '/salud').then((r) => r.json()).then((d) => {
-  const c = String(d.commit || '').slice(0, 7);
-  $('appVer').textContent = 'Versión ' + d.version;
-  $('lgVer').textContent = 'Versión ' + d.version + (c ? ' · ' + c : '');
+// La página (GitHub Pages) y el servidor se publican por separado: se muestran los dos commits.
+const loadVersion = () => fetch(CFG.api + '/salud').then((r) => r.json()).catch(() => ({})).then((d) => {
+  const web = CFG.web || '', srv = String(d.commit || ''), c = (web || srv).slice(0, 7);
+  const ver = d.version || 'local';
+  $('appVer').textContent = 'Versión ' + ver + (c ? ' · ' + c : '');
+  $('lgVer').textContent = 'Versión ' + ver + (c ? ' · ' + c : '');
   const box = $('appCommit'); box.textContent = '';
-  if (c) {
-    box.append('Commit ');
-    const a = el('a', null, c); a.href = 'https://github.com/LucianoMejia/mis-cuentas/commit/' + encodeURIComponent(d.commit); a.target = '_blank'; a.rel = 'noopener';
-    box.append(a);
-    if (d.fecha) box.append(' · compilado el ' + new Date(d.fecha + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }));
-  } else box.textContent = 'Compilación local (sin commit).';
-}).catch(() => {});
+  const link = (sha) => { const a = el('a', null, sha.slice(0, 7)); a.href = 'https://github.com/LucianoMejia/mis-cuentas/commit/' + encodeURIComponent(sha); a.target = '_blank'; a.rel = 'noopener'; return a; };
+  const fmt = (f) => new Date(f + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (web) { box.append('App ', link(web)); if (CFG.webFecha) box.append(' · ' + fmt(CFG.webFecha)); }
+  if (srv && srv !== web) { if (web) box.append(el('br')); box.append('Servidor ', link(srv)); if (d.fecha) box.append(' · ' + fmt(d.fecha)); }
+  if (!web && !srv) box.textContent = 'Compilación local (sin commit).';
+});
 
 let rzT = null;
 addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (S.me) renderAll(); }, 200); });
