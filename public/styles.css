@@ -389,3 +389,4 @@ details.tips{margin:4px 0 8px;font-size:13px;color:var(--ink-soft)}
 details.tips summary{cursor:pointer;color:var(--accent-text);font-weight:500;padding:6px 0}
 details.tips p{margin:6px 0}
 @media(min-width:900px){#v-inicio .pbanner{grid-row:1}#v-inicio:has(.pbanner:not([hidden])) .side{grid-row:2/span 2}}
+#dlg{z-index:70}#lock{z-index:80}

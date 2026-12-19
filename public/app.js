@@ -1028,6 +1028,8 @@ const NUMWORDS = { cero: 0, uno: 1, una: 1, un: 1, dos: 2, tres: 3, cuatro: 4, c
 function cleanSpeech(t) {
   let s = String(t).replace(/[¡!]/g, ' ').replace(/\s+/g, ' ').trim();
   s = s.replace(/^(?:eh+|em+|este|bueno|ok|oye|okey|a ver|mira)[,\s]+/i, '');
+  // Puntuación dicha en voz: «coma», «punto», «dos puntos».
+  s = s.replace(/\s+punto y coma\s+/gi, '; ').replace(/\s+dos puntos\s*/gi, ': ').replace(/\s+coma\s+/gi, ', ').replace(/\s+punto(?: y aparte| y seguido)?(?:\s+|$)/gi, '. ');
   // «a las ocho y media», «a las tres de la tarde», «el veinticinco de diciembre», «en veinte minutos»
   const plainW = (w) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   // «cuarenta y cinco» → «45»
