@@ -42,7 +42,36 @@ const catList = (t) => ((S.aj && S.aj.categorias && S.aj.categorias.length) ? S.
 const CATS = { get g() { return catList('g').map((c) => [c.nombre, c.color]); }, get i() { return catList('i').map((c) => [c.nombre, c.color]); } };
 // Las categorías que creaste tú se revisan primero: si dices «gym» y tienes «Gimnasio», gana la tuya.
 const isDefaultCat = (t, n) => DEF_CATS[t].some(([x]) => x === n);
-const kwFor = (t) => Object.fromEntries(catList(t).slice().sort((a, b) => isDefaultCat(t, a.nombre) - isDefaultCat(t, b.nombre)).map((c) => [c.nombre, ((c.palabras || '') + ' ' + plainName(c.nombre)).trim()]));
+// Palabras que se reconocen solas para una categoría nueva, según su nombre: crear «Tutoría» ya entiende «clase», «alumno», «enseñé»…
+const AUTO_KW = [
+  [/tutor|clase|profe|ensen|docen|curso|alumn|monitor/, 'tutoria tutorias tutor clase clases profe profesor ensene ensenar alumno alumnos estudiante estudiantes curso cursos monitoria asesoria refuerzo'],
+  [/gym|gimnas|deport|fitness|crossfit|pesas|entren/, 'gym gimnasio pesas crossfit entreno entrenamiento entrenador deporte mensualidad proteina cancha futbol natacion'],
+  [/mascot|perr|gat|veterin/, 'mascota perro perra gato gata veterinario veterinaria concentrado purina croquetas arena peluqueria vacuna'],
+  [/estudi|univer|colegi|educa|matricul|semestre/, 'universidad u colegio matricula semestre libros fotocopias cuaderno estudio pension curso'],
+  [/viaj|vacacion|turism|paseo|hotel|vuelo/, 'viaje vacaciones paseo hotel hostal vuelo tiquete tiquetes avion airbnb maleta'],
+  [/carro|moto|vehicul|gasolin|parque|taller/, 'carro moto gasolina tanqueada tanquear parqueadero peaje taller lavada soat aceite llantas mecanico'],
+  [/beb|hij|ninos|panal|guarder/, 'bebe hijo hija ninos panales panal guarderia jardin leche formula juguetes'],
+  [/regal|cumple|navidad|detalle/, 'regalo regalos cumpleanos cumple navidad detalle sorpresa aguinaldo'],
+  [/belleza|pelo|peluq|unas|barber|cuidado/, 'peluqueria barberia corte pelo unas manicure maquillaje crema cuidado'],
+  [/tecno|celular|compu|internet|plan|datos/, 'celular computador portatil internet datos plan recarga audifonos cargador'],
+  [/freelanc|proyecto|cliente|diseno|program|consult|honorar/, 'freelance proyecto cliente clientes diseno programacion pagina consultoria honorarios factura'],
+  [/arriend|renta|alquil|inquilin/, 'arriendo renta alquiler inquilino inquilinos arrendatario canon'],
+  [/invers|accion|cripto|bitcoin|cdt|rendim|dividend|interes/, 'inversion inversiones acciones cripto bitcoin cdt rendimiento rendimientos dividendos intereses'],
+  [/negoci|venta|tienda|emprend|producto/, 'negocio ventas venta vendi tienda emprendimiento producto productos pedido pedidos cliente'],
+  [/famil|mama|papa|herman/, 'familia mama papa hermano hermana abuela abuelo tia tio'],
+  [/donac|iglesia|diezmo|ofrend|caridad/, 'donacion iglesia diezmo ofrenda caridad fundacion'],
+  [/impuest|dian|predial|tribut/, 'impuesto impuestos dian predial renta declaracion'],
+  [/segur|poliza/, 'seguro poliza soat seguros'],
+  [/bar|rumba|trago|cerve|fiesta/, 'bar rumba trago tragos cerveza cervezas fiesta discoteca guaro'],
+  [/caf|panad|snack|onces|antoj/, 'cafe tinto panaderia pan onces snack antojo galletas empanada'],
+  [/music|guitarr|instrument|concierto/, 'musica guitarra instrumento clases concierto spotify'],
+  [/libro|lectura|libreri/, 'libro libros lectura libreria kindle'],
+  [/jueg|gamer|videojueg|consola|steam/, 'juego juegos videojuego consola steam playstation xbox nintendo'],
+];
+const STOPW = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'o', 'u', 'en', 'con', 'para', 'por', 'mi', 'mis', 'un', 'una', 'al', 'a']);
+const autoWords = (nombre) => { const n = plainName(nombre); return AUTO_KW.filter(([re]) => re.test(n)).map(([, w]) => w).join(' '); };
+const nameWords = (nombre) => plainName(nombre).replace(/[^a-z0-9ñ\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !STOPW.has(w)).join(' ');
+const kwFor = (t) => Object.fromEntries(catList(t).slice().sort((a, b) => isDefaultCat(t, a.nombre) - isDefaultCat(t, b.nombre)).map((c) => [c.nombre, [c.palabras || '', nameWords(c.nombre), isDefaultCat(t, c.nombre) ? '' : autoWords(c.nombre)].join(' ').replace(/\s+/g, ' ').trim()]));
 const KW = { get g() { return kwFor('g'); }, get i() { return kwFor('i'); } };
 const plainName = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const catIcon = (t, n) => { const c = catList(t).find((x) => x.nombre === n) || catList().find((x) => x.nombre === n); return ICONS.iconFor(c?.icono, n); };
@@ -1025,12 +1054,18 @@ function drawCatPicker() {
 function openCatEditor(i) {
   ceIdx = i; const c = i >= 0 ? catList()[i] : null;
   $('ceT').textContent = c ? 'Editar categoría' : (catTab === 'g' ? 'Nueva categoría de gasto' : 'Nueva categoría de ingreso');
-  $('ceName').value = c?.nombre || ''; $('ceWords').value = c?.palabras || '';
+  $('ceName').value = c?.nombre || ''; $('ceWords').value = c?.palabras || (c ? [nameWords(c.nombre), autoWords(c.nombre)].join(' ').trim() : ''); delete $('ceWords').dataset.own;
   ceColor = c?.color || CAT_COLORS[catList(catTab).length % CAT_COLORS.length]; ceIcon = c ? catIcon(c.tipo, c.nombre) : 'otros';
   $('ceTipo').hidden = !!c; for (const b of $('ceTipo').children) b.classList.toggle('on', b.dataset.t === catTab);
   $('ceErr').textContent = ''; drawCatPicker(); $('catDlg').classList.add('show'); setTimeout(() => $('ceName').focus(), 60);
 }
-$('ceName').addEventListener('input', () => { if (ceIdx < 0) { const k = ICONS.iconFor('', $('ceName').value); if (k !== 'bandera') { ceIcon = k; drawCatPicker(); } } });
+$('ceName').addEventListener('input', () => {
+  const v = $('ceName').value;
+  if (ceIdx < 0) { const k = ICONS.iconFor('', v); if (k !== 'bandera') { ceIcon = k; drawCatPicker(); } }
+  // Sugiere las palabras para reconocerla por voz mientras no las hayas escrito tú.
+  const w = $('ceWords'); if (!w.dataset.own) w.value = [nameWords(v), autoWords(v)].join(' ').replace(/\s+/g, ' ').trim();
+});
+$('ceWords').addEventListener('input', () => { $('ceWords').dataset.own = '1'; });
 $('ceTipo').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; catTab = b.dataset.t; for (const x of $('ceTipo').children) x.classList.toggle('on', x === b); $('ceT').textContent = catTab === 'g' ? 'Nueva categoría de gasto' : 'Nueva categoría de ingreso'; drawCatEditor(); };
 $('ceNo').onclick = () => $('catDlg').classList.remove('show');
 $('catForm').addEventListener('submit', async (e) => {
@@ -1128,7 +1163,7 @@ const guessType = (s) => (/(me pagaron|me pago|me pagan|me paga|recibi|recibo|in
 const stem = (w) => (w.length > 4 ? w.replace(/(es|s)$/, '') : w);
 function kwCat(t, s) {
   const ws = words(s).map(plainName);
-  const hit = (k0) => { const k = plainName(k0), ks = stem(k); return k && ws.some((w) => w === k || stem(w) === ks || (k.length >= 4 && w.startsWith(k)) || (ks.length >= 4 && w.startsWith(ks))); };
+  const hit = (k0) => { const k = plainName(k0), ks = stem(k); return k && !STOPW.has(k) && ws.some((w) => w === k || stem(w) === ks || (k.length >= 4 && w.startsWith(k)) || (ks.length >= 4 && w.startsWith(ks))); };
   for (const [c, list] of Object.entries(KW[t])) if (list.split(' ').some(hit)) return c;
   return null;
 }
