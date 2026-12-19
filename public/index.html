@@ -218,6 +218,12 @@
       <select class="input sel" id="remind" aria-label="Hora del recordatorio"><option value="-1">Apagado</option><option value="12">12:00 m.</option><option value="18">6:00 p. m.</option><option value="20">8:00 p. m.</option><option value="21">9:00 p. m.</option></select></div>
   </div>
   <div class="card">
+    <h2>Categorías</h2>
+    <div class="seg" id="catSeg" role="group" aria-label="Tipo"><button type="button" data-t="g" class="on">Gastos</button><button type="button" data-t="i">Ingresos</button></div>
+    <ul class="list cats" id="catEd"></ul>
+    <div class="catbtns"><button class="btn small" id="catNew" type="button">+ Nueva categoría</button><button class="btn small" id="catReset" type="button">Volver a las de siempre</button></div>
+  </div>
+  <div class="card">
     <h2>Inteligencia</h2>
     <div class="opt"><div><b>Aprender de mis movimientos</b><span class="note" id="learnNote">Aún está aprendiendo.</span></div><label class="switch"><input type="checkbox" id="learnSw" checked aria-label="Aprender de mis movimientos"><span class="slider"></span></label></div>
     <p class="note mt">Una red neuronal pequeña aprende, solo en este equipo, qué sueles anotar, a qué hora, qué días y por cuánto. Te muestra «Lo de siempre» para guardarlo con un toque, sugiere montos al elegir una categoría y, si dictas sin decir el monto («almuerzo»), usa el de siempre.</p>
@@ -324,6 +330,20 @@
     <p class="note" id="crCalc"></p>
     <p class="err" id="crErr" role="alert"></p>
     <div class="acts"><button class="btn" id="crNo" type="button">Cancelar</button><button class="btn primary" id="crOk">Guardar</button></div>
+  </form>
+</div>
+
+<!-- Categoría: nombre, color, ícono y palabras -->
+<div class="modal-bg" id="catDlg" role="dialog" aria-modal="true" aria-labelledby="ceT">
+  <form class="modal" id="catForm" autocomplete="off">
+    <h3 id="ceT">Nueva categoría</h3>
+    <div class="lprow"><span id="cePrev"></span><input class="input" id="ceName" maxlength="30" placeholder="Ej. Gimnasio" aria-label="Nombre"></div>
+    <div class="field">Color<div class="swatches" id="ceColors"></div></div>
+    <div class="field">Ícono<div class="icgrid" id="ceIcons"></div></div>
+    <label class="field">Palabras que la identifican al dictar<input class="input" id="ceWords" maxlength="400" placeholder="Ej. gym pesas mensualidad"></label>
+    <p class="note">Si dices alguna de estas palabras, el gasto o ingreso cae en esta categoría.</p>
+    <p class="err" id="ceErr" role="alert"></p>
+    <div class="acts"><button class="btn" id="ceNo" type="button">Cancelar</button><button class="btn primary">Guardar</button></div>
   </form>
 </div>
 

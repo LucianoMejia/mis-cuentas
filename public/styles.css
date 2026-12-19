@@ -400,3 +400,23 @@ details.tips p{margin:6px 0}
 .ahint{padding:7px 12px;border-radius:999px;background:var(--fill);font:600 13px var(--font-ui);font-variant-numeric:tabular-nums;transition:transform 140ms var(--ease-out),background-color 140ms var(--ease-out)}
 .ahint:active{transform:scale(.96)}
 @media (hover:hover) and (pointer:fine){.ahint:hover{background:var(--fill-strong)}}
+
+.cats{margin-top:10px}
+.ced{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:.5px solid var(--separator)}
+.ced .cetx{flex:1;min-width:0;display:flex;flex-direction:column;cursor:pointer}
+.ced .cetx b{font-weight:500}
+.ced .cetx small{font-size:12px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ced .ib svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.catbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.lbadge{border-radius:10px;transition:transform 160ms var(--ease-out)}
+.lbadge:active{transform:scale(.92)}
+.lprow{display:flex;align-items:center;gap:12px;margin:6px 0 14px}
+.lprow .input{flex:1}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.swatches .sw{width:30px;height:30px;border-radius:50%;transition:transform 160ms var(--ease-out),box-shadow 160ms var(--ease-out)}
+.swatches .sw.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+.icgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px;margin-top:8px}
+.icgrid .ic{height:42px;border-radius:10px;display:grid;place-items:center;background:var(--fill);color:var(--ink-soft)}
+.icgrid .ic .ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.icgrid .ic.on{background:var(--bc);color:#fff}
+#catDlg .modal{max-height:90vh;overflow-y:auto}

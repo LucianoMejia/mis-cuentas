@@ -629,3 +629,22 @@ func TestPagesMode(t *testing.T) {
 		t.Fatal("sin origen permitido no hay token")
 	}
 }
+
+func TestCategoriasPropias(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	c := newClient(t, srv.URL)
+	c.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+	s, aj, _, _ := c.do("PUT", "/api/ajustes", map[string]any{"categorias": []map[string]any{{"nombre": "Gimnasio", "tipo": "g", "color": "#FF0000", "icono": "gym", "palabras": "gym pesas"}, {"nombre": "", "tipo": "g"}, {"nombre": "Malo", "tipo": "x"}}})
+	if s != 200 || len(aj["categorias"].([]any)) != 1 {
+		t.Fatal("categorías", s, aj)
+	}
+	c.do("POST", "/api/movimientos", map[string]any{"tipo": "g", "monto": 50000, "categoria": "Gimnasio", "fecha": "2026-12-01"})
+	_, r, _, _ := c.do("POST", "/api/categorias/renombrar", map[string]any{"tipo": "g", "de": "Gimnasio", "a": "Deporte"})
+	if r["cambiados"].(float64) != 1 {
+		t.Fatal("renombrar", r)
+	}
+	_, _, list, _ := c.do("GET", "/api/movimientos", nil)
+	if list[0].(map[string]any)["categoria"] != "Deporte" {
+		t.Fatal("no se renombró", list)
+	}
+}

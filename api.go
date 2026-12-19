@@ -131,6 +131,23 @@ func (a *App) routes(mux *http.ServeMux) {
 	api.HandleFunc("DELETE /api/movimientos/{id}", a.requireAuth(a.deleteMov))
 	api.HandleFunc("POST /api/movimientos/{id}/restaurar", a.requireAuth(a.restoreMov))
 	api.HandleFunc("GET /api/exportar.csv", a.requireAuth(a.exportCSV))
+	api.HandleFunc("POST /api/categorias/renombrar", a.requireAuth(func(w http.ResponseWriter, r *http.Request) {
+		b, ok := readBody(w, r)
+		if !ok {
+			return
+		}
+		tipo, de, to := bStr(b, "tipo"), clip(bStr(b, "de"), 40), clip(bStr(b, "a"), 40)
+		if (tipo != "g" && tipo != "i") || de == "" || to == "" {
+			jsonErr(w, 400, "Datos inválidos.")
+			return
+		}
+		n, err := a.store.RenameCategory(authOf(r).User.ID, tipo, de, to)
+		if err != nil {
+			jsonErr(w, 500, "No se pudo guardar.")
+			return
+		}
+		writeJSON(w, 200, map[string]int{"cambiados": n})
+	}))
 
 	api.HandleFunc("PUT /api/pin", a.requireAuth(a.setPin))
 	api.HandleFunc("POST /api/pin/verificar", a.requireAuth(a.verifyPin))
@@ -299,6 +316,31 @@ func (a *App) putAjustes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		next.Zona = z
+	}
+	if raw, ok := b["categorias"]; ok {
+		var cs []Categoria
+		if json.Unmarshal(raw, &cs) != nil || len(cs) > 60 {
+			jsonErr(w, 400, "Categorías inválidas.")
+			return
+		}
+		clean := []Categoria{}
+		seen := map[string]bool{}
+		for _, c := range cs {
+			c.Nombre = clip(c.Nombre, 30)
+			if c.Nombre == "" || (c.Tipo != "g" && c.Tipo != "i") || seen[c.Tipo+"|"+strings.ToLower(c.Nombre)] {
+				continue
+			}
+			if !hexColorRe.MatchString(c.Color) {
+				c.Color = "#8E8E93"
+			}
+			if !iconNameRe.MatchString(c.Icono) {
+				c.Icono = ""
+			}
+			c.Palabras = clip(c.Palabras, 400)
+			seen[c.Tipo+"|"+strings.ToLower(c.Nombre)] = true
+			clean = append(clean, c)
+		}
+		next.Categorias = clean
 	}
 	a.store.UpdateUser(au.User.ID, func(u *User) { u.Ajustes = next })
 	writeJSON(w, 200, next)
@@ -489,6 +531,11 @@ func (a *App) exportCSV(w http.ResponseWriter, r *http.Request) {
 /* ---------- PIN ---------- */
 
 var pinRe = regexp.MustCompile(`^\d{4,6}$`)
+
+var (
+	hexColorRe = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+	iconNameRe = regexp.MustCompile(`^[a-z]{1,20}$`)
+)
 
 func (a *App) setPin(w http.ResponseWriter, r *http.Request) {
 	au := authOf(r)

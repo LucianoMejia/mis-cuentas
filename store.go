@@ -41,6 +41,16 @@ type Ajustes struct {
 	Bloqueo      int    `json:"bloqueo"`
 	Ocultar      bool   `json:"ocultar"`
 	Zona         string `json:"zona"`
+	// Categorías propias. Vacío = las de siempre.
+	Categorias []Categoria `json:"categorias,omitempty"`
+}
+
+type Categoria struct {
+	Nombre   string `json:"nombre"`
+	Tipo     string `json:"tipo"` // "g" gasto | "i" ingreso
+	Color    string `json:"color"`
+	Icono    string `json:"icono"`
+	Palabras string `json:"palabras"` // palabras que la identifican al dictar, separadas por espacios
 }
 
 type Session struct {
@@ -536,6 +546,24 @@ func (s *Store) PutMov(uid int64, m Mov) error {
 	}
 	s.movs[uid][m.ID] = &m
 	return s.saveMovsLocked(uid)
+}
+
+// RenameCategory cambia la categoría de todos los movimientos de un tipo. Devuelve cuántos cambió.
+func (s *Store) RenameCategory(uid int64, tipo, de, a string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, m := range s.movs[uid] {
+		if m.Tipo == tipo && m.Categoria == de {
+			m.Categoria = a
+			m.Actualizado = nowMs()
+			n++
+		}
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	return n, s.saveMovsLocked(uid)
 }
 
 // UpdateMov aplica fn al movimiento (incluidos borrados si includeDeleted). Devuelve la copia final.

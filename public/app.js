@@ -10,13 +10,8 @@ const theme = () => document.body.classList.toggle('dark', mq.matches);
 theme(); mq.addEventListener?.('change', theme);
 
 /* ================= datos fijos ================= */
-const CATS = {
-  g: [['Comida', '#FF375F'], ['Mercado', '#30B0C7'], ['Transporte', '#0071E3'], ['Casa', '#AF52DE'], ['Servicios', '#FF9F0A'], ['Salud', '#34C759'], ['Salidas', '#FF453A'], ['Ropa', '#BF5AF2'], ['Suscripciones', '#5E5CE6'], ['Deudas', '#8E8E93'], ['Ahorro', '#248A3D'], ['Otros', '#A2845E']],
-  i: [['Salario', '#248A3D'], ['Extra', '#30B0C7'], ['Ventas', '#0071E3'], ['Otros', '#A2845E']],
-};
-// Palabras para adivinar la categoría al dictar. Sin tildes; las de 4 letras o más también valen
-// como comienzo de palabra («almor» reconoce almuerzo, almorcé, almorzamos).
-const KW = {
+/* Categorías: las de siempre, o las tuyas (Ajustes → Categorías). */
+const DEF_KW = {
   g: {
     Comida: 'comida comid comer comi almor desayun cena cene restaura rappi domicil cafe tinto pizza hamburgues perro corrientazo empanad arepa onces pan panaderia pandebono bunuelo galguer mecato snack helado postre pollo pollito frisby kfc mcdonald burger subway crepes sushi asado bandeja menu lonchera merienda jugo gaseosa almuerzo',
     Mercado: 'mercado mercad supermercad exito d1 carulla olimpica jumbo fruver tienda ara isimo makro surtimax euro mercaderia viveres verdura fruta carne huevo leche arroz',
@@ -38,6 +33,19 @@ const KW = {
 };
 const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const words = (s) => plain(s).split(/[^a-z0-9ñ]+/).filter(Boolean);
+const DEF_CATS = {
+  g: [['Comida', '#FF375F'], ['Mercado', '#30B0C7'], ['Transporte', '#0071E3'], ['Casa', '#AF52DE'], ['Servicios', '#FF9F0A'], ['Salud', '#34C759'], ['Salidas', '#FF453A'], ['Ropa', '#BF5AF2'], ['Suscripciones', '#5E5CE6'], ['Deudas', '#8E8E93'], ['Ahorro', '#248A3D'], ['Otros', '#A2845E']],
+  i: [['Salario', '#248A3D'], ['Extra', '#30B0C7'], ['Ventas', '#0071E3'], ['Otros', '#A2845E']],
+};
+const defaultCats = () => ['g', 'i'].flatMap((t) => DEF_CATS[t].map(([nombre, color]) => ({ nombre, tipo: t, color, icono: ICONS.iconFor('', nombre), palabras: (DEF_KW[t] || {})[nombre] || '' })));
+const catList = (t) => ((S.aj && S.aj.categorias && S.aj.categorias.length) ? S.aj.categorias : defaultCats()).filter((c) => !t || c.tipo === t);
+const CATS = { get g() { return catList('g').map((c) => [c.nombre, c.color]); }, get i() { return catList('i').map((c) => [c.nombre, c.color]); } };
+// Las categorías que creaste tú se revisan primero: si dices «gym» y tienes «Gimnasio», gana la tuya.
+const isDefaultCat = (t, n) => DEF_CATS[t].some(([x]) => x === n);
+const kwFor = (t) => Object.fromEntries(catList(t).slice().sort((a, b) => isDefaultCat(t, a.nombre) - isDefaultCat(t, b.nombre)).map((c) => [c.nombre, ((c.palabras || '') + ' ' + plainName(c.nombre)).trim()]));
+const KW = { get g() { return kwFor('g'); }, get i() { return kwFor('i'); } };
+const plainName = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const catIcon = (t, n) => { const c = catList(t).find((x) => x.nombre === n) || catList().find((x) => x.nombre === n); return ICONS.iconFor(c?.icono, n); };
 const color = (t, c) => (CATS[t]?.find((x) => x[0] === c) || [0, '#8E8E93'])[1];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const fmt = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
@@ -145,7 +153,7 @@ $('mcForm').addEventListener('submit', async (e) => {
 async function boot(fresh) {
   let me;
   try { me = await api('GET', '/me'); } catch (e) { if (e.status !== 401) { showOnly('login'); $('lgErr').textContent = e.message; } return; }
-  S.me = me.usuario; S.aj = me.ajustes; S.pushKey = me.pushKey;
+  S.me = me.usuario; S.aj = me.ajustes; S.pushKey = me.pushKey; drawChips();
   if (S.me.debeCambiarClave) { showOnly('mustChange'); $('mcUser').value = S.me.usuario; $('mcOld').focus(); return; }
   showOnly('app');
   $('adminTab').hidden = !S.me.admin;
@@ -180,7 +188,7 @@ function trainLearn() {
     const d = new Date(m.creado || (m.fecha + 'T12:00'));
     hist.push({ tipo: 'crea', titulo: m.nota || m.categoria, t: d.getTime(), h: d.getHours(), d: d.getDay(), dm: d.getDate(), lista: '', monto: m.monto, categoria: m.categoria, tipoMov: m.tipo });
   }
-  LEARN.load(hist); renderLearnInfo();
+  LEARN.load(hist); renderLearnInfo(); buildCatFilter();
 }
 function renderLearnInfo() {
   const n = (LEARN.templates || []).filter((t) => t.n >= 2).length;
@@ -212,7 +220,7 @@ function renderUsual() {
   for (const x of sug) {
     const t = x.t, monto = Math.round(t.monto);
     const b = el('button', 'uchip'); b.type = 'button'; b.title = x.why;
-    b.append(ICONS.badge(ICONS.iconFor('', t.cat), color(t.tipoMov, t.cat), 'sm'), el('span', null, (t.titulo === t.cat ? t.cat : t.titulo) + ' · ' + money(monto)));
+    b.append(ICONS.badge(catIcon(t.tipoMov, t.cat), color(t.tipoMov, t.cat), 'sm'), el('span', null, (t.titulo === t.cat ? t.cat : t.titulo) + ' · ' + money(monto)));
     b.onclick = async () => {
       b.disabled = true;
       try {
@@ -287,7 +295,7 @@ function drawChips() {
   const box = $('chips'); box.textContent = '';
   for (const [n, c] of CATS[S.type]) {
     const b = el('button', n === S.cat ? 'on' : ''); b.type = 'button'; b.dataset.c = n; b.setAttribute('aria-pressed', n === S.cat);
-    const i = el('i', 'cico'); i.style.setProperty('--bc', c); i.innerHTML = ICONS.svg(ICONS.iconFor('', n)); b.append(i, n); box.append(b);
+    const i = el('i', 'cico'); i.style.setProperty('--bc', c); i.innerHTML = ICONS.svg(catIcon(S.type, n)); b.append(i, n); box.append(b);
   }
 }
 function setType(t) { S.type = t; S.cat = null; for (const [id, v] of [['tG', 'g'], ['tI', 'i']]) { $(id).classList.toggle('on', t === v); $(id).setAttribute('aria-pressed', t === v); } drawChips(); check(); }
@@ -408,7 +416,7 @@ function renderList() {
   let last = '';
   for (const x of rows.slice(0, listLimit)) {
     if (byDate && x.fecha !== last) { last = x.fecha; list.append(el('li', 'cap day', new Date(x.fecha + 'T12:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', ...(S.f.per === 'mes' ? {} : { year: 'numeric' }) }))); }
-    const li = el('li', 'it'), dot = ICONS.badge(ICONS.iconFor('', x.categoria), color(x.tipo, x.categoria)); dot.classList.add('dot');
+    const li = el('li', 'it'), dot = ICONS.badge(catIcon(x.tipo, x.categoria), color(x.tipo, x.categoria)); dot.classList.add('dot');
     const t = el('div', 't'); t.append(el('b', null, x.categoria));
     const sub = [byDate ? '' : new Date(x.fecha + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }), x.nota].filter(Boolean).join(' · ');
     if (sub) t.append(el('span', null, sub));
@@ -420,9 +428,14 @@ function renderList() {
   $('moreList').hidden = rest <= 0;
   if (rest > 0) $('moreList').textContent = 'Mostrar ' + Math.min(rest, 150) + ' más (quedan ' + rest + ')';
 }
+function buildCatFilter() {
+  const sel = $('fCat'), cur = sel.value; sel.textContent = '';
+  const all = el('option', null, 'Todas las categorías'); all.value = ''; sel.append(all);
+  const cats = [...new Set([...CATS.g, ...CATS.i].map((c) => c[0]).concat(S.items.map((x) => x.categoria)))];
+  for (const c of cats) { const o = el('option', null, c); o.value = c; sel.append(o); }
+  sel.value = cats.includes(cur) ? cur : '';
+}
 (function setupFilters() {
-  const cats = [...new Set([...CATS.g, ...CATS.i].map((c) => c[0]))];
-  for (const c of cats) { const o = el('option', null, c); o.value = c; $('fCat').append(o); }
   const set = (k, v) => { S.f[k] = v; listLimit = 150; renderList(); };
   let qT = null;
   $('fQ').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => set('q', e.target.value), 150); });
@@ -495,7 +508,7 @@ function renderStats() {
   const cs = $('catStats'); cs.textContent = ''; const rows = Object.entries(by).sort((a, c) => c[1] - a[1]);
   if (!rows.length) cs.append(el('p', 'empty', 'Aún no hay gastos este mes.'));
   for (const [c, v] of rows) {
-    const r = el('div', 'crow'), l = el('span', 'cl'); l.append(ICONS.badge(ICONS.iconFor('', c), color('g', c), 'sm'), c, el('small', null, Math.round(v / out * 100) + '%'));
+    const r = el('div', 'crow'), l = el('span', 'cl'); l.append(ICONS.badge(catIcon('g', c), color('g', c), 'sm'), c, el('small', null, Math.round(v / out * 100) + '%'));
     const right = el('span', 'num amt-v', money(v));
     if (pb[c]) { const d = v / pb[c] - 1; right.append(el('span', 'd ' + (d > 0 ? 'up' : 'down'), (d > 0 ? '+' : '') + Math.round(d * 100) + '%')); }
     const tr = el('div', 'track'), f = el('div'); f.style.width = (v / rows[0][1] * 100) + '%'; f.style.background = color('g', c); tr.append(f);
@@ -600,6 +613,7 @@ function go(v) {
   for (const [id, n] of [['v-inicio', 'inicio'], ['v-stats', 'stats'], ['v-creditos', 'creditos'], ['v-ajustes', 'ajustes'], ['v-admin', 'admin']]) $(id).hidden = n !== v;
   try { if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v); } catch {}
   if (v === 'ajustes' || v === 'stats') loadSecurity();
+  if (v === 'ajustes') drawCatEditor();
   if (v === 'admin') loadAdmin();
   renderAll(); window.scrollTo({ top: 0 });
 }
@@ -965,6 +979,72 @@ document.addEventListener('visibilitychange', () => {
   else if (S.me && !S.locked && hiddenAt && Date.now() - hiddenAt > 30000) loadItems();
 });
 
+/* ================= categorías propias ================= */
+const CAT_ICONS = ['comida', 'mercado', 'transporte', 'casa', 'servicios', 'salud', 'salidas', 'ropa', 'suscripciones', 'deudas', 'ahorro', 'otros', 'salario', 'extra', 'ventas', 'dinero', 'gym', 'estudio', 'libro', 'mascota', 'regalo', 'viaje', 'carro', 'familia', 'musica', 'codigo', 'corazon', 'planta', 'ideas', 'estrella', 'personal', 'trabajo'];
+const CAT_COLORS = ['#FF375F', '#FF9F0A', '#FFD60A', '#34C759', '#248A3D', '#30B0C7', '#0071E3', '#5E5CE6', '#AF52DE', '#BF5AF2', '#A2845E', '#8E8E93'];
+let catTab = 'g', ceIdx = -1, ceColor = CAT_COLORS[0], ceIcon = 'otros';
+function drawCatEditor() {
+  for (const b of $('catSeg').children) b.classList.toggle('on', b.dataset.t === catTab);
+  const ul = $('catEd'); ul.textContent = '';
+  const list = catList(catTab);
+  list.forEach((c) => {
+    const li = el('li', 'ced');
+    const b = el('button', 'lbadge'); b.type = 'button'; b.append(ICONS.badge(catIcon(c.tipo, c.nombre), c.color)); b.setAttribute('aria-label', 'Editar ' + c.nombre);
+    const n = S.items.filter((x) => x.tipo === c.tipo && x.categoria === c.nombre).length;
+    const tx = el('div', 'cetx'); tx.append(el('b', null, c.nombre), el('small', null, (n ? n + ' movimiento' + (n === 1 ? '' : 's') : 'Sin movimientos') + (c.palabras ? ' · reconoce: ' + c.palabras.split(/\s+/).slice(0, 4).join(', ') + (c.palabras.split(/\s+/).length > 4 ? '…' : '') : '')));
+    const open = () => openCatEditor(catList().indexOf(c));
+    b.onclick = open; tx.onclick = open;
+    const d = el('button', 'ib'); d.type = 'button'; d.innerHTML = ICON_TRASH; d.setAttribute('aria-label', 'Borrar ' + c.nombre); d.disabled = list.length < 2;
+    d.onclick = async () => {
+      if (!(await dialog({ title: 'Borrar ' + c.nombre, text: n ? 'Tus ' + n + ' movimientos de ' + c.nombre + ' se quedan como están; solo deja de aparecer para anotar.' : 'Deja de aparecer para anotar.', ok: 'Borrar', danger: true }))) return;
+      saveCats(catList().filter((x) => x !== c));
+    };
+    li.append(b, tx, d); ul.append(li);
+  });
+}
+async function saveCats(cs) {
+  try { S.aj = await api('PUT', '/ajustes', { categorias: cs }); toast('Categorías guardadas'); } catch (e) { toast(e.message); }
+  drawCatEditor(); drawChips(); buildCatFilter(); renderAll();
+}
+function drawCatPicker() {
+  $('cePrev').textContent = ''; $('cePrev').append(ICONS.badge(ceIcon, ceColor, 'lg'));
+  const cs = $('ceColors'); cs.textContent = '';
+  for (const c of CAT_COLORS) { const b = el('button', 'sw' + (c === ceColor ? ' on' : '')); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', 'Color'); b.onclick = () => { ceColor = c; drawCatPicker(); }; cs.append(b); }
+  const is = $('ceIcons'); is.textContent = '';
+  for (const k of CAT_ICONS) { const b = el('button', 'ic' + (k === ceIcon ? ' on' : '')); b.type = 'button'; b.innerHTML = ICONS.svg(k); b.setAttribute('aria-label', k); b.style.setProperty('--bc', ceColor); b.onclick = () => { ceIcon = k; drawCatPicker(); }; is.append(b); }
+}
+function openCatEditor(i) {
+  ceIdx = i; const c = i >= 0 ? catList()[i] : null;
+  $('ceT').textContent = c ? 'Editar categoría' : (catTab === 'g' ? 'Nueva categoría de gasto' : 'Nueva categoría de ingreso');
+  $('ceName').value = c?.nombre || ''; $('ceWords').value = c?.palabras || '';
+  ceColor = c?.color || CAT_COLORS[catList(catTab).length % CAT_COLORS.length]; ceIcon = c ? catIcon(c.tipo, c.nombre) : 'otros';
+  $('ceErr').textContent = ''; drawCatPicker(); $('catDlg').classList.add('show'); setTimeout(() => $('ceName').focus(), 60);
+}
+$('ceName').addEventListener('input', () => { if (ceIdx < 0) { const k = ICONS.iconFor('', $('ceName').value); if (k !== 'bandera') { ceIcon = k; drawCatPicker(); } } });
+$('ceNo').onclick = () => $('catDlg').classList.remove('show');
+$('catForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('ceName').value.trim(); if (!name) { $('ceErr').textContent = 'Escribe un nombre.'; return; }
+  const all = catList().map((x) => ({ ...x }));
+  const words = plainName($('ceWords').value).replace(/[^a-z0-9ñ\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (ceIdx >= 0) {
+    const old = all[ceIdx];
+    if (all.some((x, j) => j !== ceIdx && x.tipo === old.tipo && plainName(x.nombre) === plainName(name))) { $('ceErr').textContent = 'Ya tienes una categoría con ese nombre.'; return; }
+    if (old.nombre !== name) {
+      const n = S.items.filter((x) => x.tipo === old.tipo && x.categoria === old.nombre).length;
+      if (n) { try { await api('POST', '/categorias/renombrar', { tipo: old.tipo, de: old.nombre, a: name }); for (const x of S.items) if (x.tipo === old.tipo && x.categoria === old.nombre) x.categoria = name; } catch (er) { $('ceErr').textContent = er.message; return; } }
+    }
+    Object.assign(all[ceIdx], { nombre: name, color: ceColor, icono: ceIcon, palabras: words });
+  } else {
+    if (all.some((x) => x.tipo === catTab && plainName(x.nombre) === plainName(name))) { $('ceErr').textContent = 'Ya tienes una categoría con ese nombre.'; return; }
+    all.push({ nombre: name, tipo: catTab, color: ceColor, icono: ceIcon, palabras: words });
+  }
+  $('catDlg').classList.remove('show'); saveCats(all);
+});
+$('catSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) { catTab = b.dataset.t; drawCatEditor(); } };
+$('catNew').onclick = () => openCatEditor(-1);
+$('catReset').onclick = async () => { if (await dialog({ title: 'Volver a las de siempre', text: 'Se restauran las categorías originales. Tus movimientos no cambian.', ok: 'Restaurar' })) saveCats([]); };
+
 $('learnSw').onchange = (e) => { try { localStorage.setItem('mc_learn', e.target.checked ? '1' : '0'); } catch {} renderLearnInfo(); renderAll(); };
 
 /* ================= notificaciones push ================= */
@@ -1014,6 +1094,8 @@ $('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prom
 /* ================= voz ================= */
 const NUMW = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, 'dieciséis': 16, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, 'veintiún': 21, veintiuno: 21, 'veintidós': 22, veintidos: 22, 'veintitrés': 23, veintitres: 23, veinticuatro: 24, veinticinco: 25, 'veintiséis': 26, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900, medio: 0.5 };
 function parseAmount(s) {
+  // «1 250 000» → «1250000»
+  s = String(s).replace(/\b(\d{1,3})((?:\s\d{3})+)\b/g, (m, a, b) => a + b.replace(/\s/g, ''));
   const toks = s.toLowerCase().replace(/\$/g, ' ').split(/\s+/); let total = 0, cur = 0, started = false;
   for (let w of toks) {
     w = w.replace(/[¿?¡!]/g, '');
@@ -1021,14 +1103,14 @@ function parseAmount(s) {
     if (/^\d[\d.,]*$/.test(w)) { w = w.replace(/[.,]$/, ''); n = /[.,]\d{3}(\D|$)/.test(w) ? Number(w.replace(/[.,]/g, '')) : Number(w.replace(',', '.')); }
     else if (w in NUMW) n = NUMW[w];
     if (n != null && !Number.isNaN(n)) { cur += n; started = true; continue; }
-    if (/^(mil|k|lucas?|barras?)$/.test(w) && started) { total += (cur || 1) * 1000; cur = 0; continue; }
+    if (/^(mil|k|lucas?|barras?)$/.test(w) && (started || w === 'mil')) { total += (cur || 1) * 1000; cur = 0; started = true; continue; }
     if (/^(mill[oó]n|millones|palos?|m)$/.test(w) && started) { total = (total + (cur || 1)) * 1e6; cur = 0; continue; }
     if (w === 'y' || (w === 'de' && !started)) continue;
     if (started && (total || cur)) break;
   }
   return Math.round(total + cur);
 }
-const guessType = (s) => (/(me pagaron|me pago|recibi|ingres|gane|me llego|me consignaron|me transfirieron|me devolvieron|vendi|salario|sueldo|nomina|quincena|prima|propina|freelance)/.test(plain(s)) ? 'i' : 'g');
+const guessType = (s) => (/(me pagaron|me pago|me pagan|recibi|ingres|gane|me llego|me llegaron|me consignaron|me transfirieron|me depositaron|me giraron|me enviaron|me mandaron|me devolvieron|me dieron|me regalaron|me abonaron|cobre|entrada de|vendi|salario|sueldo|nomina|quincena|prima|propina|freelance|honorarios)/.test(plain(s)) ? 'i' : 'g');
 function guessCat(t, s) {
   const ws = words(s);
   const hit = (k) => ws.some((w) => w === k || (k.length >= 4 && w.startsWith(k)));
@@ -1077,6 +1159,14 @@ async function handleSpeech(text) {
   let categoria = guessCat(tipo0, main);
   const learned = learnOn() ? LEARN.match(main.replace(/\d[\d.,]*|\b(mil|lucas?|pesos|millones?|mill[oó]n|palos?)\b/gi, ' ')) : null;
   if (!categoria && learned?.cat && learned.tipoMov === tipo0) categoria = learned.cat;
+  if (!categoria && tipo0 === 'i') {
+    // Ingreso sin categoría: la que más usas, o la que encaja con lo que dijiste.
+    const pm = plain(main), ins = catList('i').map((c) => c.nombre);
+    const pick = (n) => ins.find((x) => plain(x) === n);
+    const freq = {}; for (const x of S.items) if (x.tipo === 'i') freq[x.categoria] = (freq[x.categoria] || 0) + 1;
+    const top = Object.entries(freq).sort((a, b) => b[1] - a[1])[0]?.[0];
+    categoria = (/(regal|me dieron|propina|bono|premio)/.test(pm) && pick('extra')) || (/(vendi|venta)/.test(pm) && pick('ventas')) || (/(pagaron|consign|transfir|deposit|nomina|sueldo|salario|quincena)/.test(pm) && (top || pick('salario'))) || top || pick('otros') || ins[0];
+  }
   let usedUsual = false;
   if (!monto && categoria) { monto = usualAmount(tipo0, categoria, main); usedUsual = !!monto; }
   if (!monto) { $('hint').textContent = 'No entendí el monto en «' + text + '». Intenta: «gasté 20 mil en taxi».'; return; }
