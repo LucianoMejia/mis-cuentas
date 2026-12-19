@@ -613,7 +613,7 @@ function go(v) {
   for (const [id, n] of [['v-inicio', 'inicio'], ['v-stats', 'stats'], ['v-creditos', 'creditos'], ['v-ajustes', 'ajustes'], ['v-admin', 'admin']]) $(id).hidden = n !== v;
   try { if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v); } catch {}
   if (v === 'ajustes' || v === 'stats') loadSecurity();
-  if (v === 'ajustes') drawCatEditor();
+  if (v === 'ajustes') { if (S.type) catTab = S.type; drawCatEditor(); }
   if (v === 'admin') loadAdmin();
   renderAll(); window.scrollTo({ top: 0 });
 }
@@ -1002,6 +1002,15 @@ function drawCatEditor() {
     li.append(b, tx, d); ul.append(li);
   });
 }
+// Una categoría tuya que quedó en el otro tipo (la creaste en Gastos pero la dices como ingreso):
+// si no tiene movimientos allá se mueve; si tiene, se crea igual en este tipo. Así el movimiento cae donde dijiste.
+async function adoptCat(from, name, to) {
+  const all = catList().map((x) => ({ ...x }));
+  const src = all.find((x) => x.tipo === from && x.nombre === name); if (!src) return null;
+  const used = S.items.some((x) => x.tipo === from && x.categoria === name);
+  if (used) all.push({ ...src, tipo: to }); else src.tipo = to;
+  try { S.aj = await api('PUT', '/ajustes', { categorias: all }); drawChips(); buildCatFilter(); return name; } catch { return null; }
+}
 async function saveCats(cs) {
   try { S.aj = await api('PUT', '/ajustes', { categorias: cs }); toast('Categorías guardadas'); } catch (e) { toast(e.message); }
   drawCatEditor(); drawChips(); buildCatFilter(); renderAll();
@@ -1018,9 +1027,11 @@ function openCatEditor(i) {
   $('ceT').textContent = c ? 'Editar categoría' : (catTab === 'g' ? 'Nueva categoría de gasto' : 'Nueva categoría de ingreso');
   $('ceName').value = c?.nombre || ''; $('ceWords').value = c?.palabras || '';
   ceColor = c?.color || CAT_COLORS[catList(catTab).length % CAT_COLORS.length]; ceIcon = c ? catIcon(c.tipo, c.nombre) : 'otros';
+  $('ceTipo').hidden = !!c; for (const b of $('ceTipo').children) b.classList.toggle('on', b.dataset.t === catTab);
   $('ceErr').textContent = ''; drawCatPicker(); $('catDlg').classList.add('show'); setTimeout(() => $('ceName').focus(), 60);
 }
 $('ceName').addEventListener('input', () => { if (ceIdx < 0) { const k = ICONS.iconFor('', $('ceName').value); if (k !== 'bandera') { ceIcon = k; drawCatPicker(); } } });
+$('ceTipo').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; catTab = b.dataset.t; for (const x of $('ceTipo').children) x.classList.toggle('on', x === b); $('ceT').textContent = catTab === 'g' ? 'Nueva categoría de gasto' : 'Nueva categoría de ingreso'; drawCatEditor(); };
 $('ceNo').onclick = () => $('catDlg').classList.remove('show');
 $('catForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1096,25 +1107,33 @@ const NUMW = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis
 function parseAmount(s) {
   // «1 250 000» → «1250000»
   s = String(s).replace(/\b(\d{1,3})((?:\s\d{3})+)\b/g, (m, a, b) => a + b.replace(/\s/g, ''));
-  const toks = s.toLowerCase().replace(/\$/g, ' ').split(/\s+/); let total = 0, cur = 0, started = false;
+  const toks = s.toLowerCase().replace(/\$/g, ' ').split(/\s+/); let total = 0, cur = 0, started = false, unit = 0;
   for (let w of toks) {
     w = w.replace(/[¿?¡!]/g, '');
+    // «medio millón», «millón y medio», «dos mil y media»
+    if (/^(medio|media)$/.test(w)) { if (unit && !cur) { total += unit / 2; unit = 0; started = true; continue; } cur += 0.5; started = true; continue; }
     let n = null;
     if (/^\d[\d.,]*$/.test(w)) { w = w.replace(/[.,]$/, ''); n = /[.,]\d{3}(\D|$)/.test(w) ? Number(w.replace(/[.,]/g, '')) : Number(w.replace(',', '.')); }
     else if (w in NUMW) n = NUMW[w];
     if (n != null && !Number.isNaN(n)) { cur += n; started = true; continue; }
-    if (/^(mil|k|lucas?|barras?)$/.test(w) && (started || w === 'mil')) { total += (cur || 1) * 1000; cur = 0; started = true; continue; }
-    if (/^(mill[oó]n|millones|palos?|m)$/.test(w) && started) { total = (total + (cur || 1)) * 1e6; cur = 0; continue; }
+    if (/^(mil|k|lucas?|barras?)$/.test(w) && (started || w === 'mil')) { total += (cur || 1) * 1000; cur = 0; started = true; unit = 1000; continue; }
+    if (/^(mill[oó]n|millones|palos?|m)$/.test(w) && (started || /^mill[oó]n$/.test(w))) { total = (total + (cur || 1)) * 1e6; cur = 0; started = true; unit = 1e6; continue; }
     if (w === 'y' || (w === 'de' && !started)) continue;
     if (started && (total || cur)) break;
   }
   return Math.round(total + cur);
 }
 const guessType = (s) => (/(me pagaron|me pago|me pagan|recibi|ingres|gane|me llego|me llegaron|me consignaron|me transfirieron|me depositaron|me giraron|me enviaron|me mandaron|me devolvieron|me dieron|me regalaron|me abonaron|cobre|entrada de|vendi|salario|sueldo|nomina|quincena|prima|propina|freelance|honorarios)/.test(plain(s)) ? 'i' : 'g');
-function guessCat(t, s) {
+function kwCat(t, s) {
   const ws = words(s);
   const hit = (k) => ws.some((w) => w === k || (k.length >= 4 && w.startsWith(k)));
   for (const [c, list] of Object.entries(KW[t])) if (list.split(' ').some(hit)) return c;
+  return null;
+}
+const saysExpense = (s) => /\b(gaste|gastamos|pague|pagamos|compre|compramos|me cobraron|me costo|costo|salio|debo|perdi)\b/.test(plain(s));
+function guessCat(t, s) {
+  const ws = words(s);
+  const k = kwCat(t, s); if (k) return k;
   // Si no hay palabra conocida, aprende de tus propios movimientos: misma palabra en la nota, misma categoría.
   const skip = new Set(['gaste', 'pague', 'compre', 'mil', 'lucas', 'pesos', 'para', 'por', 'con', 'una', 'uno', 'unos', 'unas', 'del', 'los', 'las', 'que', 'en', 'de', 'el', 'la', 'me', 'mi']);
   const score = {};
@@ -1155,8 +1174,15 @@ async function handleSpeech(text) {
   const { main, nota } = splitNote(text);
   if (/(cu[aá]nto|c[oó]mo voy|resumen|me queda)/i.test(text) && !parseAmount(text)) { speak(summaryText()); return; }
   let monto = parseAmount(main);
-  const tipo0 = guessType(main);
-  let categoria = guessCat(tipo0, main);
+  let tipo0 = guessType(main);
+  let categoria = kwCat(tipo0, main);
+  if (!categoria) {
+    // Nombraste una categoría del otro tipo: «un millón de tutoría» con Tutoría en ingresos.
+    const other = tipo0 === 'i' ? 'g' : 'i', c = kwCat(other, main);
+    if (c && tipo0 === 'g' && !saysExpense(main)) { tipo0 = 'i'; categoria = c; }
+    else if (c && !isDefaultCat(other, c)) categoria = await adoptCat(other, c, tipo0);
+  }
+  if (!categoria) categoria = guessCat(tipo0, main);
   const learned = learnOn() ? LEARN.match(main.replace(/\d[\d.,]*|\b(mil|lucas?|pesos|millones?|mill[oó]n|palos?)\b/gi, ' ')) : null;
   if (!categoria && learned?.cat && learned.tipoMov === tipo0) categoria = learned.cat;
   if (!categoria && tipo0 === 'i') {

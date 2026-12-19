@@ -95,7 +95,7 @@
 <!-- Inicio -->
 <section class="view" id="v-inicio">
   <div class="card pbanner span2" id="pushBanner" hidden>
-    <span class="ibadge" style="--bc:#0071E3"><svg viewBox="0 0 24 24" class="ico"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+    <span class="ibadge accentbc"><svg viewBox="0 0 24 24" class="ico"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
     <p id="pbText">Activa las notificaciones para que te avise aunque la app esté cerrada.</p>
     <button class="btn primary small" id="pbBtn" type="button">Activar</button>
     <button class="ib" id="pbX" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -337,6 +337,7 @@
 <div class="modal-bg" id="catDlg" role="dialog" aria-modal="true" aria-labelledby="ceT">
   <form class="modal" id="catForm" autocomplete="off">
     <h3 id="ceT">Nueva categoría</h3>
+    <div class="seg" id="ceTipo" role="group" aria-label="Es de"><button type="button" data-t="g" class="on">Gasto</button><button type="button" data-t="i">Ingreso</button></div>
     <div class="lprow"><span id="cePrev"></span><input class="input" id="ceName" maxlength="30" placeholder="Ej. Gimnasio" aria-label="Nombre"></div>
     <div class="field">Color<div class="swatches" id="ceColors"></div></div>
     <div class="field">Ícono<div class="icgrid" id="ceIcons"></div></div>

@@ -420,3 +420,5 @@ details.tips p{margin:6px 0}
 .icgrid .ic .ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .icgrid .ic.on{background:var(--bc);color:#fff}
 #catDlg .modal{max-height:90vh;overflow-y:auto}
+#ceTipo{margin:-4px 0 12px}
+.accentbc{--bc:#0071E3}
