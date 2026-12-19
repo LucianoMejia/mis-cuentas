@@ -1123,10 +1123,12 @@ function parseAmount(s) {
   }
   return Math.round(total + cur);
 }
-const guessType = (s) => (/(me pagaron|me pago|me pagan|recibi|ingres|gane|me llego|me llegaron|me consignaron|me transfirieron|me depositaron|me giraron|me enviaron|me mandaron|me devolvieron|me dieron|me regalaron|me abonaron|cobre|entrada de|vendi|salario|sueldo|nomina|quincena|prima|propina|freelance|honorarios)/.test(plain(s)) ? 'i' : 'g');
+const guessType = (s) => (/(me pagaron|me pago|me pagan|me paga|recibi|recibo|ingres|gane|gano|ganamos|ganaste|gana |ganancia|me gane|me llega|me llego|me llegaron|me consignaron|me transfirieron|me depositaron|me giraron|me enviaron|me mandaron|me devolvieron|me dieron|me regalaron|me abonaron|cobre|entrada de|vendi|salario|sueldo|nomina|quincena|prima|propina|freelance|honorarios)/.test(plain(s)) ? 'i' : 'g');
+// «tutoría», «tutorías», «tutorias» y «Tutorías» son lo mismo: se compara sin plural ni tildes.
+const stem = (w) => (w.length > 4 ? w.replace(/(es|s)$/, '') : w);
 function kwCat(t, s) {
-  const ws = words(s);
-  const hit = (k) => ws.some((w) => w === k || (k.length >= 4 && w.startsWith(k)));
+  const ws = words(s).map(plainName);
+  const hit = (k0) => { const k = plainName(k0), ks = stem(k); return k && ws.some((w) => w === k || stem(w) === ks || (k.length >= 4 && w.startsWith(k)) || (ks.length >= 4 && w.startsWith(ks))); };
   for (const [c, list] of Object.entries(KW[t])) if (list.split(' ').some(hit)) return c;
   return null;
 }
@@ -1197,18 +1199,17 @@ async function handleSpeech(text) {
   if (!monto && categoria) { monto = usualAmount(tipo0, categoria, main); usedUsual = !!monto; }
   if (!monto) { $('hint').textContent = 'No entendí el monto en «' + text + '». Intenta: «gasté 20 mil en taxi».'; return; }
   const tipo = tipo0;
+  // Sin categoría reconocida: se guarda de una vez en «Otros» con lo que dijiste como nota; con Deshacer o tocándolo lo cambias.
+  let guessed = false, nota2 = nota;
   if (!categoria) {
-    // No supo la categoría: deja todo listo en el formulario para que solo la elijas.
-    setType(tipo); $('amt').value = group(monto); $('note').value = nota.slice(0, 120); $('date').value = today(); check();
-    $('hint').textContent = 'Entendí ' + money(monto) + '. ¿En qué categoría? Tócala y luego Guardar.';
-    $('chips').classList.add('ask'); setTimeout(() => $('chips').classList.remove('ask'), 2400);
-    $('chips').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    return;
+    const ls = catList(tipo).map((c) => c.nombre);
+    categoria = ls.find((x) => plainName(x) === 'otros') || ls[ls.length - 1]; guessed = true;
+    if (!nota2) { const rest = main.replace(/\$?\d[\d.,]*|\b(un|una|medio|media|mil|lucas?|pesos|millones?|mill[oó]n|palos?|y)\b/gi, ' ').replace(/\s+/g, ' ').trim(); nota2 = rest.charAt(0).toUpperCase() + rest.slice(1); }
   }
   try {
-    const m = await addMov({ tipo, monto, categoria, nota: nota.slice(0, 120), fecha: today() });
+    const m = await addMov({ tipo, monto, categoria, nota: nota2.slice(0, 120), fecha: today() });
     trainLearn();
-    $('hint').textContent = usedUsual ? 'No dijiste el monto: usé el de siempre, ' + money(monto) + '.' : 'Anotado por voz: «' + text + '».';
+    $('hint').textContent = guessed ? 'No reconocí la categoría en «' + text + '», así que lo guardé en ' + categoria + '. Si quieres que la reconozca, añade esa palabra a la categoría en Ajustes.' : usedUsual ? 'No dijiste el monto: usé el de siempre, ' + money(monto) + '.' : 'Anotado por voz: «' + text + '».';
     toast((tipo === 'g' ? 'Gasto' : 'Ingreso') + ' de ' + money(monto) + ' en ' + categoria, async () => { await api('DELETE', '/movimientos/' + m.id).catch(() => {}); S.items = S.items.filter((x) => x.id !== m.id); renderAll(); });
   } catch (e) { $('hint').textContent = e.message; }
 }
